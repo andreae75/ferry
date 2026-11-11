@@ -1,0 +1,161 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR Andrea Endrizzi
+# This file is distributed under the same license as the ferry package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: ferry 0.0.1\n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME\n"
+"Language-Team: \n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/main.rs:13
+msgid "Usage: ferry <copy|move> [--to FOLDER] FILE..."
+msgstr ""
+
+#: src/main.rs:14
+msgid "If --to is omitted a folder chooser is shown."
+msgstr ""
+
+#: src/ui.rs:33
+msgid "{s} s"
+msgstr ""
+
+#: src/ui.rs:35
+msgid "{m} min {s} s"
+msgstr ""
+
+#: src/ui.rs:37
+msgid "{h} h {m} min"
+msgstr ""
+
+#: src/ui.rs:61
+msgid "Copy"
+msgstr ""
+
+#: src/ui.rs:62
+msgid "Move"
+msgstr ""
+
+#: src/ui.rs:66
+msgid "Preparing…"
+msgstr ""
+
+#: src/ui.rs:97 src/ui.rs:155
+msgid "Pause"
+msgstr ""
+
+#: src/ui.rs:98 src/ui.rs:262
+msgid "Cancel"
+msgstr ""
+
+#: src/ui.rs:99
+msgid "Close"
+msgstr ""
+
+#: src/ui.rs:155
+msgid "Resume"
+msgstr ""
+
+#: src/ui.rs:157
+msgid "Paused"
+msgstr ""
+
+#: src/ui.rs:177
+msgid "Copy to which folder?"
+msgstr ""
+
+#: src/ui.rs:178
+msgid "Move to which folder?"
+msgstr ""
+
+#: src/ui.rs:207
+msgid "Copying {n} item to “{dest}”"
+msgid_plural "Copying {n} items to “{dest}”"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs:208
+msgid "Moving {n} item to “{dest}”"
+msgid_plural "Moving {n} items to “{dest}”"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs:217
+msgid "copy"
+msgstr ""
+
+#: src/ui.rs:218
+msgid "the destination is inside the source folder"
+msgstr ""
+
+#: src/ui.rs:219
+msgid "a folder with this name already exists"
+msgstr ""
+
+#: src/ui.rs:232
+msgid "{a} of {b}"
+msgstr ""
+
+#: src/ui.rs:236
+msgid "{a} of {b} files"
+msgstr ""
+
+#: src/ui.rs:244
+msgid "{t} remaining"
+msgstr ""
+
+#: src/ui.rs:255
+msgid "File already exists"
+msgstr ""
+
+#: src/ui.rs:257
+msgid ""
+"“{name}” already exists in the destination folder. What do you want to do?"
+msgstr ""
+
+#: src/ui.rs:263
+msgid "Skip"
+msgstr ""
+
+#: src/ui.rs:264
+msgid "Keep both"
+msgstr ""
+
+#: src/ui.rs:265
+msgid "Replace"
+msgstr ""
+
+#: src/ui.rs:270
+msgid "Apply to all"
+msgstr ""
+
+#: src/ui.rs:291
+msgid "Cancelled"
+msgstr ""
+
+#: src/ui.rs:295
+msgid "Completed"
+msgstr ""
+
+#: src/ui.rs:298
+msgid "Completed with {n} error"
+msgid_plural "Completed with {n} errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs:306
+msgid "{files} files, {size} in {time} (average {speed}/s)"
+msgstr ""
+
+#: src/ui.rs
+msgid "Show or hide the graph"
+msgstr ""
