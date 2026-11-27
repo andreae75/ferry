@@ -17,6 +17,8 @@ pub enum Mode {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Decision {
     Replace,
+    /// Folders only: put the contents into the existing one.
+    Merge,
     Skip,
     KeepBoth,
     Cancel,
@@ -37,6 +39,8 @@ pub enum Msg {
     Progress(Progress),
     Conflict {
         name: String,
+        /// The existing item is a folder: Merge instead of Replace.
+        folder: bool,
         reply: mpsc::Sender<(Decision, bool)>,
     },
     Finished {
@@ -344,6 +348,19 @@ struct CopyOpts {
     durable: bool,
 }
 
+/// Like `unique_name`, for folders: a dot is not an extension.
+fn unique_dir(p: &Path, label: &str) -> PathBuf {
+    let dir = p.parent().unwrap_or(Path::new("."));
+    let name = p.file_name().unwrap_or_default().to_string_lossy();
+    (1..)
+        .map(|n| match n {
+            1 => dir.join(format!("{name} ({label})")),
+            _ => dir.join(format!("{name} ({label} {n})")),
+        })
+        .find(|c| !exists(c))
+        .expect("an unused name")
+}
+
 /// Copies one regular file. Ok(true) = completed, Ok(false) = cancelled.
 /// On cancel or error no partial file is left and a replaced file is untouched.
 fn copy_file(
@@ -461,6 +478,9 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
     let mut dirs_to_clean: Vec<PathBuf> = Vec::new();
     let mut copied_files = 0usize;
     let mut failed_dirs: Vec<PathBuf> = Vec::new();
+    // Folders the user agreed to merge: their subfolders are not asked again.
+    let mut merged: Vec<(usize, PathBuf)> = Vec::new();
+    let mut remembered_dir: Option<(usize, Decision)> = None;
 
     loop {
         if cancelled || ctl.cancelled() {
@@ -490,13 +510,70 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
                 failed_dirs.push(e.src.clone());
                 continue;
             }
-            if let Err(err) = fs::create_dir_all(&e.dst) {
-                intake.errors.push(format!("{}: {err}", e.dst.display()));
+            let mut target = e.dst.clone();
+            let inside_merged = merged.iter().any(|(b, d)| *b == e.batch && e.src.starts_with(d));
+            if exists(&target) && !inside_merged {
+                let below = |x: &Entry| x.batch == e.batch && x.src.starts_with(&e.src);
+                let decision = if same_file(&e.src, &target) {
+                    // Onto itself: duplicate the folder (copy) or do nothing (move).
+                    if job.mode == Mode::Copy {
+                        Decision::KeepBoth
+                    } else {
+                        Decision::Skip
+                    }
+                } else if let Some((_, d)) = remembered_dir.filter(|r| r.0 == e.batch) {
+                    d
+                } else {
+                    let (rtx, rrx) = mpsc::channel();
+                    let _ = tx.send_blocking(Msg::Conflict {
+                        name: st.current.clone(),
+                        folder: true,
+                        reply: rtx,
+                    });
+                    let (d, all) = rrx.recv().unwrap_or((Decision::Cancel, false));
+                    st.samples.clear();
+                    if all && d != Decision::Cancel {
+                        remembered_dir = Some((e.batch, d));
+                    }
+                    d
+                };
+                match decision {
+                    Decision::Cancel => {
+                        cancelled = true;
+                        break;
+                    }
+                    Decision::Skip => {
+                        // Everything inside is left where it is.
+                        intake.work.retain(|x| {
+                            if !below(x) {
+                                return true;
+                            }
+                            st.done += x.size;
+                            st.files_done += usize::from(x.kind != Kind::Dir);
+                            false
+                        });
+                        st.report(false);
+                        continue;
+                    }
+                    Decision::KeepBoth => {
+                        target = unique_dir(&target, &job.copy_label);
+                        for x in intake.work.iter_mut().filter(|x| below(x)) {
+                            if let Ok(rest) = x.src.strip_prefix(&e.src) {
+                                x.dst = target.join(rest);
+                            }
+                        }
+                    }
+                    // Never deletes the existing folder.
+                    Decision::Merge | Decision::Replace => merged.push((e.batch, e.src.clone())),
+                }
+            }
+            if let Err(err) = fs::create_dir_all(&target) {
+                intake.errors.push(format!("{}: {err}", target.display()));
                 failed_dirs.push(e.src.clone());
                 continue;
             }
             if job.mode == Mode::Move {
-                sync_parent(&e.dst);
+                sync_parent(&target);
                 dirs_to_clean.push(e.src.clone());
             }
             continue;
@@ -521,6 +598,7 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
                 let (rtx, rrx) = mpsc::channel();
                 let _ = tx.send_blocking(Msg::Conflict {
                     name: st.current.clone(),
+                    folder: false,
                     reply: rtx,
                 });
                 let (d, all) = rrx.recv().unwrap_or((Decision::Cancel, false));
@@ -544,6 +622,8 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
                 Decision::KeepBoth => dst = unique_name(&dst, &job.copy_label),
                 // The old file stays until the new one is complete.
                 Decision::Replace => replace = true,
+                // Not offered for files.
+                Decision::Merge => continue,
             }
         }
 
@@ -750,5 +830,71 @@ mod tests {
         });
         assert_eq!(errors.len(), 1);
         check(root, "old", true);
+    }
+
+    /// Copies or moves `src/d` onto an existing `dst/d`, answering `answer` to
+    /// the folder question; returns how many folder questions were asked.
+    fn folder(tag: &str, mode: Mode, answer: Decision) -> (PathBuf, usize) {
+        let root = std::env::temp_dir().join(format!("ferry-{tag}-{}", std::process::id()));
+        fs::create_dir_all(root.join("src/d.v2/sub")).unwrap();
+        fs::create_dir_all(root.join("dst/d.v2/sub")).unwrap();
+        fs::write(root.join("src/d.v2/sub/new"), "new").unwrap();
+        fs::write(root.join("dst/d.v2/sub/old"), "old").unwrap();
+        let queue = Queue::new();
+        queue.add(vec![root.join("src/d.v2")]);
+        let (tx, rx) = async_channel::unbounded();
+        let job = Job {
+            queue,
+            dest: root.join("dst"),
+            mode,
+            copy_label: "copy".into(),
+            msg_inside: "inside".into(),
+            msg_is_dir: "is dir".into(),
+            msg_changed: "changed".into(),
+        };
+        let t = std::thread::spawn(move || run(job, Control::new(), tx));
+        let mut asked = 0;
+        loop {
+            match rx.recv_blocking().unwrap() {
+                Msg::Conflict { folder, reply, .. } => {
+                    assert!(folder);
+                    asked += 1;
+                    reply.send((answer, false)).unwrap();
+                }
+                Msg::Finished { errors, .. } => {
+                    assert!(errors.is_empty(), "{errors:?}");
+                    break;
+                }
+                _ => {}
+            }
+        }
+        t.join().unwrap();
+        (root, asked)
+    }
+
+    #[test]
+    fn merge_asks_once_and_keeps_both_contents() {
+        let (root, asked) = folder("merge", Mode::Move, Decision::Merge);
+        assert_eq!(asked, 1, "subfolders are part of the merge");
+        assert!(root.join("dst/d.v2/sub/old").exists());
+        assert!(root.join("dst/d.v2/sub/new").exists());
+        assert!(!root.join("src/d.v2").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn skipped_folder_is_left_alone() {
+        let (root, _) = folder("skipdir", Mode::Move, Decision::Skip);
+        assert!(!root.join("dst/d.v2/sub/new").exists());
+        assert!(root.join("src/d.v2/sub/new").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn keep_both_folders() {
+        let (root, _) = folder("bothdir", Mode::Copy, Decision::KeepBoth);
+        assert!(root.join("dst/d.v2 (copy)/sub/new").exists());
+        assert!(!root.join("dst/d.v2/sub/new").exists());
+        fs::remove_dir_all(root).unwrap();
     }
 }

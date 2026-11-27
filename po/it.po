@@ -312,3 +312,15 @@ msgstr[1] "{n} operazioni in coda"
 #: src/ui.rs
 msgid "Right-click a waiting operation to move or remove it"
 msgstr "Tasto destro su un'operazione in attesa per spostarla o toglierla"
+
+#: src/ui.rs
+msgid "Folder already exists"
+msgstr "La cartella esiste già"
+
+#: src/ui.rs
+msgid "A folder named “{name}” already exists in the destination. Merging adds the contents to it and asks before replacing any file."
+msgstr "Nella destinazione esiste già una cartella «{name}». Unendole il contenuto viene aggiunto a quella esistente, e prima di sostituire un file viene chiesto."
+
+#: src/ui.rs
+msgid "Merge"
+msgstr "Unisci"

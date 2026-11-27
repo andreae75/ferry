@@ -932,9 +932,9 @@ impl Window {
                 match msg {
                     Msg::Scanning => {}
                     Msg::Progress(pr) => this.show_progress(pr),
-                    Msg::Conflict { name, reply } => {
+                    Msg::Conflict { name, folder, reply } => {
                         if !this.closed.get() {
-                            let _ = reply.send(this.ask_conflict(name).await);
+                            let _ = reply.send(this.ask_conflict(name, folder).await);
                         }
                     }
                     Msg::Finished { errors, cancelled, bytes, files, elapsed } => {
@@ -974,22 +974,29 @@ impl Window {
         }
     }
 
-    async fn ask_conflict(&self, name: String) -> (Decision, bool) {
-        let dlg = adw::AlertDialog::new(
-            Some(&tr("File already exists")),
-            Some(&trf(
-                "“{name}” already exists in the destination folder. What do you want to do?",
-                &[("name", name)],
-            )),
-        );
-        dlg.add_responses(&[
-            ("cancel", &tr("Cancel")),
-            ("skip", &tr("Skip")),
-            ("both", &tr("Keep both")),
-            ("replace", &tr("Replace")),
-        ]);
-        dlg.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
-        dlg.set_default_response(Some("both"));
+    async fn ask_conflict(&self, name: String, folder: bool) -> (Decision, bool) {
+        let (title, body) = if folder {
+            (
+                tr("Folder already exists"),
+                tr("A folder named “{name}” already exists in the destination. Merging adds the contents to it and asks before replacing any file."),
+            )
+        } else {
+            (
+                tr("File already exists"),
+                tr("“{name}” already exists in the destination folder. What do you want to do?"),
+            )
+        };
+        let dlg = adw::AlertDialog::new(Some(&title), Some(&body.replace("{name}", &name)));
+        dlg.add_responses(&[("cancel", &tr("Cancel")), ("skip", &tr("Skip")), ("both", &tr("Keep both"))]);
+        if folder {
+            dlg.add_response("merge", &tr("Merge"));
+            dlg.set_response_appearance("merge", adw::ResponseAppearance::Suggested);
+            dlg.set_default_response(Some("merge"));
+        } else {
+            dlg.add_response("replace", &tr("Replace"));
+            dlg.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
+            dlg.set_default_response(Some("both"));
+        }
         dlg.set_close_response("cancel");
         let all = gtk::CheckButton::with_label(&tr("Apply to all"));
         dlg.set_extra_child(Some(&all));
@@ -997,6 +1004,7 @@ impl Window {
             "skip" => Decision::Skip,
             "both" => Decision::KeepBoth,
             "replace" => Decision::Replace,
+            "merge" => Decision::Merge,
             _ => Decision::Cancel,
         };
         (d, all.is_active())
