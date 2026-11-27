@@ -256,12 +256,6 @@ msgid "Queue"
 msgstr "Coda"
 
 #: src/ui.rs
-msgid "{n} operation waiting"
-msgid_plural "{n} operations waiting"
-msgstr[0] "{n} operazione in coda"
-msgstr[1] "{n} operazioni in coda"
-
-#: src/ui.rs
 msgid "Next: {op}"
 msgstr "Prossima: {op}"
 
@@ -308,3 +302,13 @@ msgstr "Sposta giù"
 #: src/ui.rs
 msgid "the file changed while it was being copied: the original was kept"
 msgstr "il file è cambiato durante la copia: l'originale è stato conservato"
+
+#: src/ui.rs
+msgid "{n} operation in the queue"
+msgid_plural "{n} operations in the queue"
+msgstr[0] "{n} operazione in coda"
+msgstr[1] "{n} operazioni in coda"
+
+#: src/ui.rs
+msgid "Right-click a waiting operation to move or remove it"
+msgstr "Tasto destro su un'operazione in attesa per spostarla o toglierla"

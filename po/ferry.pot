@@ -257,12 +257,6 @@ msgid "Queue"
 msgstr ""
 
 #: src/ui.rs
-msgid "{n} operation waiting"
-msgid_plural "{n} operations waiting"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui.rs
 msgid "Next: {op}"
 msgstr ""
 
@@ -308,4 +302,14 @@ msgstr ""
 
 #: src/ui.rs
 msgid "the file changed while it was being copied: the original was kept"
+msgstr ""
+
+#: src/ui.rs
+msgid "{n} operation in the queue"
+msgid_plural "{n} operations in the queue"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs
+msgid "Right-click a waiting operation to move or remove it"
 msgstr ""

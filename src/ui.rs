@@ -208,6 +208,8 @@ pub struct Window {
     summary: gtk::Box,
     summary_lbl: gtk::Label,
     queue_btn: gtk::Button,
+    /// Context menu of a queue row, while open.
+    menu: RefCell<Option<gtk::Popover>>,
     /// The queue window, while open.
     queue_win: RefCell<Option<(adw::Window, gtk::Grid)>>,
 
@@ -384,6 +386,7 @@ impl Window {
             summary,
             summary_lbl,
             queue_btn,
+            menu: RefCell::new(None),
             queue_win: RefCell::new(None),
             ctl: RefCell::new(Control::new()),
             running: RefCell::new(None),
@@ -431,7 +434,7 @@ impl Window {
         let this = self.clone();
         self.queue_btn.connect_clicked(move |_| this.show_queue());
 
-        // Drop files on the window: same operation, same destination.
+        // Drop files on the window: same operation, the destination is asked.
         let drop_target = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY);
         let this = self.clone();
         drop_target.connect_drop(move |_, value, _, _| {
@@ -488,7 +491,7 @@ impl Window {
             let _hold = hold;
             let dest = match p.dest {
                 Some(d) => d,
-                None => match this.choose_folder(p.mode, &p.sources).await {
+                None => match this.choose_folder(p.mode, p.sources.first().and_then(|s| s.parent())).await {
                     Some(d) => d,
                     None => {
                         if this.running.borrow().is_none() && this.finished.borrow().is_empty() {
@@ -507,7 +510,7 @@ impl Window {
         });
     }
 
-    async fn choose_folder(&self, mode: Mode, sources: &[PathBuf]) -> Option<PathBuf> {
+    async fn choose_folder(&self, mode: Mode, initial: Option<&Path>) -> Option<PathBuf> {
         let dlg = gtk::FileDialog::builder()
             .title(match mode {
                 Mode::Copy => tr("Copy to which folder?"),
@@ -515,8 +518,8 @@ impl Window {
             })
             .modal(true)
             .build();
-        if let Some(parent) = sources.first().and_then(|s| s.parent()) {
-            dlg.set_initial_folder(Some(&gtk::gio::File::for_path(parent)));
+        if let Some(folder) = initial {
+            dlg.set_initial_folder(Some(&gtk::gio::File::for_path(folder)));
         }
         dlg.select_folder_future(Some(&self.win)).await.ok()?.path()
     }
@@ -572,11 +575,18 @@ impl Window {
             .as_ref()
             .map(|t| (t.mode, t.dest.clone()))
             .or_else(|| self.last.borrow().clone());
-        let Some((mode, dest)) = like else {
+        let Some((mode, previous)) = like else {
             return false;
         };
         let this = self.clone();
+        let hold = self.app.hold();
+        // Returns at once, so the drag ends before the folder chooser opens.
         glib::spawn_future_local(async move {
+            let _hold = hold;
+            // The destination is always asked; the chooser starts from the last one.
+            let Some(dest) = this.choose_folder(mode, Some(&previous)).await else {
+                return;
+            };
             let new = clash::items(&sources, &dest);
             if !this.confirm_overlap(&new).await || this.closed.get() {
                 return;
@@ -624,13 +634,14 @@ impl Window {
         let waiting = pending.len() as u32;
         let failed = finished.iter().filter(|f| f.failed).count() as u32;
         let mut lines = Vec::new();
-        // The count is always shown while working, zero included.
-        if waiting > 0 || self.running.borrow().is_some() {
+        // The count includes the current operation (position 0 in the grid).
+        let queued = waiting + u32::from(self.running.borrow().is_some());
+        if queued > 0 {
             lines.push(trn(
-                "{n} operation waiting",
-                "{n} operations waiting",
-                waiting,
-                &[("n", waiting.to_string())],
+                "{n} operation in the queue",
+                "{n} operations in the queue",
+                queued,
+                &[("n", queued.to_string())],
             ));
         }
         if let Some(next) = pending.front() {
@@ -669,8 +680,15 @@ impl Window {
             .margin_end(18)
             .build();
         let scroll = gtk::ScrolledWindow::builder().child(&grid).vexpand(true).build();
+        let tip = gtk::Label::builder()
+            .label(tr("Right-click a waiting operation to move or remove it"))
+            .wrap(true)
+            .margin_bottom(10)
+            .css_classes(["dim-label", "caption"])
+            .build();
         let tv = adw::ToolbarView::new();
         tv.add_top_bar(&adw::HeaderBar::new());
+        tv.add_bottom_bar(&tip);
         tv.set_content(Some(&scroll));
         let w = adw::Window::builder()
             .title(tr("Queue"))
@@ -682,6 +700,7 @@ impl Window {
             .build();
         let this = self.clone();
         w.connect_close_request(move |_| {
+            this.close_menu();
             this.queue_win.borrow_mut().take();
             glib::Propagation::Proceed
         });
@@ -690,9 +709,11 @@ impl Window {
         w.present();
     }
 
-    /// Rows: finished tasks, then the running one (position 1), then the
+    /// Rows: finished tasks, then the running one (position 0), then the
     /// waiting ones, which can be moved up and down.
     fn fill_queue(self: &Rc<Self>) {
+        // The rows are rebuilt: a menu still open on one of them must go.
+        self.close_menu();
         let Some(grid) = self.queue_win.borrow().as_ref().map(|q| q.1.clone()) else {
             return;
         };
@@ -712,7 +733,7 @@ impl Window {
             grid.attach(&label(&text, Some("heading")), col as i32, 0, 1, 1);
         }
         let mut row = 0;
-        let mut add_row = |position: String, mode: Mode, items: u32, dest: &Path, state: &str| {
+        let mut add_row = |position: String, marker: Option<&str>, mode: Mode, items: u32, dest: &Path, state: &str| {
             row += 1;
             // A different icon (and colour) tells copies from moves at a glance.
             let (operation, icon, class) = match mode {
@@ -731,7 +752,14 @@ impl Window {
             dest_lbl.set_tooltip_text(Some(&path));
             let state_lbl = label(state.lines().next().unwrap_or_default(), None);
             state_lbl.set_tooltip_text(Some(state));
-            grid.attach(&label(&position, Some("numeric")), 0, row, 1, 1);
+            let place = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            place.append(&label(&position, Some("numeric")));
+            if let Some(marker) = marker {
+                let image = gtk::Image::from_icon_name(marker);
+                image.add_css_class("accent");
+                place.append(&image);
+            }
+            grid.attach(&place, 0, row, 1, 1);
             grid.attach(&kind, 1, row, 1, 1);
             grid.attach(&label(&items.to_string(), Some("numeric")), 2, row, 1, 1);
             grid.attach(&dest_lbl, 3, row, 1, 1);
@@ -739,46 +767,89 @@ impl Window {
             if state.contains('\n') {
                 state_lbl.add_css_class("error");
             }
-            row
+            let cells: [gtk::Widget; 5] = [
+                place.upcast(),
+                kind.upcast(),
+                grid.child_at(2, row).expect("items cell"),
+                dest_lbl.upcast(),
+                state_lbl.upcast(),
+            ];
+            cells
         };
 
         for f in self.finished.borrow().iter() {
-            add_row("✓".into(), f.mode, f.items, &f.dest, &f.result);
+            add_row("✓".into(), None, f.mode, f.items, &f.dest, &f.result);
         }
-        let mut position = 0;
+        // Position 0 is the current operation, marked like a player.
         if let Some(t) = self.running.borrow().as_ref() {
-            position = 1;
-            let state = if self.paused.get() { tr("Paused") } else { tr("Running") };
-            add_row(position.to_string(), t.mode, t.items.get(), &t.dest, &state);
+            let (state, icon) = if self.paused.get() {
+                (tr("Paused"), "media-playback-pause-symbolic")
+            } else {
+                (tr("Running"), "media-playback-start-symbolic")
+            };
+            add_row("0".into(), Some(icon), t.mode, t.items.get(), &t.dest, &state);
         }
         let pending = self.pending.borrow();
         for (i, t) in pending.iter().enumerate() {
-            position += 1;
-            let r = add_row(position.to_string(), t.mode, t.items.get(), &t.dest, &tr("Waiting"));
-            let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-            let small = |icon: &str, glyph: &str, tip: String| {
-                let b = gtk::Button::builder().css_classes(["flat", "circular"]).tooltip_text(tip).build();
-                set_icon(&b, icon, glyph);
-                b
-            };
-            let up = small("go-up-symbolic", "▲", tr("Move up"));
-            let down = small("go-down-symbolic", "▼", tr("Move down"));
-            let remove = small("window-close-symbolic", "✕", tr("Remove from queue"));
-            up.set_sensitive(i > 0);
-            down.set_sensitive(i + 1 < pending.len());
-            for (b, delta) in [(&up, -1), (&down, 1)] {
+            let cells = add_row((i + 1).to_string(), None, t.mode, t.items.get(), &t.dest, &tr("Waiting"));
+            let (first, last) = (i == 0, i + 1 == pending.len());
+            // Right click anywhere on a waiting row.
+            for cell in cells {
+                let click = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
                 let (this, t) = (self.clone(), t.clone());
-                b.connect_clicked(move |_| this.move_task(&t, delta));
+                click.connect_pressed(move |g, _, x, y| {
+                    if let Some(w) = g.widget() {
+                        g.set_state(gtk::EventSequenceState::Claimed);
+                        this.open_menu(&w, x, y, &t, first, last);
+                    }
+                });
+                cell.add_controller(click);
             }
-            let (this, t) = (self.clone(), t.clone());
-            remove.connect_clicked(move |_| {
-                this.pending.borrow_mut().retain(|x| !Rc::ptr_eq(x, &t));
-                this.refresh_list();
+        }
+    }
+
+    fn open_menu(self: &Rc<Self>, at: &gtk::Widget, x: f64, y: f64, task: &Rc<Task>, first: bool, last: bool) {
+        self.close_menu();
+        let menu = gtk::Popover::builder().has_arrow(false).halign(gtk::Align::Start).build();
+        menu.add_css_class("menu");
+        let entries = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        // None = remove, otherwise how far to move.
+        for (text, action, enabled) in [
+            (tr("Move up"), Some(-1isize), !first),
+            (tr("Move down"), Some(1), !last),
+            (tr("Remove from queue"), None, true),
+        ] {
+            let b = gtk::Button::builder()
+                .child(&gtk::Label::builder().label(text).xalign(0.0).build())
+                .css_classes(["flat"])
+                .sensitive(enabled)
+                .build();
+            let (this, task) = (self.clone(), task.clone());
+            b.connect_clicked(move |_| {
+                let (this, task) = (this.clone(), task.clone());
+                // After the click has been handled: the menu goes away with the rows.
+                glib::idle_add_local_once(move || match action {
+                    Some(delta) => this.move_task(&task, delta),
+                    None => {
+                        this.pending.borrow_mut().retain(|x| !Rc::ptr_eq(x, &task));
+                        this.refresh_list();
+                    }
+                });
             });
-            buttons.append(&up);
-            buttons.append(&down);
-            buttons.append(&remove);
-            grid.attach(&buttons, 5, r, 1, 1);
+            entries.append(&b);
+        }
+        menu.set_child(Some(&entries));
+        menu.set_parent(at);
+        menu.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        menu.popup();
+        *self.menu.borrow_mut() = Some(menu);
+    }
+
+    fn close_menu(&self) {
+        let menu = self.menu.borrow_mut().take();
+        if let Some(menu) = menu {
+            menu.popdown();
+            menu.unparent();
         }
     }
 
@@ -794,9 +865,7 @@ impl Window {
             };
             pending.swap(i, j);
         }
-        // Rebuild after the click has been handled: the button is in the grid.
-        let this = self.clone();
-        glib::idle_add_local_once(move || this.refresh_list());
+        self.refresh_list();
     }
 
     fn start_next(self: &Rc<Self>) {
