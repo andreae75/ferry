@@ -77,18 +77,6 @@ msgstr ""
 msgid "Move to which folder?"
 msgstr ""
 
-#: src/ui.rs:207
-msgid "Copying {n} item to “{dest}”"
-msgid_plural "Copying {n} items to “{dest}”"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui.rs:208
-msgid "Moving {n} item to “{dest}”"
-msgid_plural "Moving {n} items to “{dest}”"
-msgstr[0] ""
-msgstr[1] ""
-
 #: src/ui.rs:217
 msgid "copy"
 msgstr ""
@@ -163,18 +151,6 @@ msgstr ""
 #: src/ui.rs
 msgid "Drag more files here to add them"
 msgstr ""
-
-#: src/ui.rs
-msgid "Copy {n} item to “{dest}”"
-msgid_plural "Copy {n} items to “{dest}”"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui.rs
-msgid "Move {n} item to “{dest}”"
-msgid_plural "Move {n} items to “{dest}”"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/ui.rs
 msgid "Waiting"
@@ -277,10 +253,6 @@ msgid "Operation"
 msgstr ""
 
 #: src/ui.rs
-msgid "Items"
-msgstr ""
-
-#: src/ui.rs
 msgid "Destination"
 msgstr ""
 
@@ -336,4 +308,20 @@ msgstr ""
 
 #: src/ui.rs
 msgid "Right-click an operation for its actions"
+msgstr ""
+
+#: src/ui.rs
+msgid "Copying “{name}” to “{dest}”"
+msgstr ""
+
+#: src/ui.rs
+msgid "Moving “{name}” to “{dest}”"
+msgstr ""
+
+#: src/ui.rs
+msgid "Copy “{name}” to “{dest}”"
+msgstr ""
+
+#: src/ui.rs
+msgid "Move “{name}” to “{dest}”"
 msgstr ""

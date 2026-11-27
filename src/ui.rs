@@ -168,9 +168,8 @@ struct Answers {
 struct Task {
     mode: Mode,
     dest: PathBuf,
-    /// Sources not yet picked up by the engine; drops add to it.
+    /// Sources not yet picked up by the engine.
     sources: Arc<Queue>,
-    items: Cell<u32>,
     /// What it touches, to warn about overlapping operations.
     paths: RefCell<Vec<Item>>,
     answers: Rc<Answers>,
@@ -182,10 +181,9 @@ struct Task {
 impl Task {
     fn new(mode: Mode, dest: PathBuf, sources: Vec<PathBuf>, answers: Rc<Answers>) -> Rc<Self> {
         let queue = Queue::new();
-        let items = Cell::new(sources.len() as u32);
         let paths = RefCell::new(clash::items(&sources, &dest));
         queue.add(sources);
-        Rc::new(Self { mode, dest, sources: queue, items, paths, answers, preset: Cell::new(None) })
+        Rc::new(Self { mode, dest, sources: queue, paths, answers, preset: Cell::new(None) })
     }
 
     fn dest_name(&self) -> String {
@@ -199,23 +197,30 @@ impl Task {
         self.paths.borrow().iter().map(|i| i.src.clone()).collect()
     }
 
+    /// What is being copied or moved.
+    fn name(&self) -> String {
+        self.paths
+            .borrow()
+            .first()
+            .and_then(|i| i.src.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_default()
+    }
+
     /// Title while running.
     fn running_title(&self) -> String {
-        let n = self.items.get();
-        let args = [("n", n.to_string()), ("dest", self.dest_name())];
+        let args = [("name", self.name()), ("dest", self.dest_name())];
         match self.mode {
-            Mode::Copy => trn("Copying {n} item to “{dest}”", "Copying {n} items to “{dest}”", n, &args),
-            Mode::Move => trn("Moving {n} item to “{dest}”", "Moving {n} items to “{dest}”", n, &args),
+            Mode::Copy => trf("Copying “{name}” to “{dest}”", &args),
+            Mode::Move => trf("Moving “{name}” to “{dest}”", &args),
         }
     }
 
     /// Title in the list.
     fn list_title(&self) -> String {
-        let n = self.items.get();
-        let args = [("n", n.to_string()), ("dest", self.dest_name())];
+        let args = [("name", self.name()), ("dest", self.dest_name())];
         match self.mode {
-            Mode::Copy => trn("Copy {n} item to “{dest}”", "Copy {n} items to “{dest}”", n, &args),
-            Mode::Move => trn("Move {n} item to “{dest}”", "Move {n} items to “{dest}”", n, &args),
+            Mode::Copy => trf("Copy “{name}” to “{dest}”", &args),
+            Mode::Move => trf("Move “{name}” to “{dest}”", &args),
         }
     }
 }
@@ -279,6 +284,8 @@ impl Window {
             .label(tr("Preparing…"))
             .xalign(0.0)
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .max_width_chars(40)
             .css_classes(["title-3"])
             .build();
         let current_lbl = gtk::Label::builder()
@@ -371,6 +378,8 @@ impl Window {
             .xalign(0.0)
             .hexpand(true)
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .max_width_chars(48)
             .css_classes(["dim-label"])
             .build();
         let queue_btn = icon_button("view-list-symbolic", "☰", &tr("Show queue"));
@@ -776,7 +785,7 @@ impl Window {
             }
             l
         };
-        let headers = ["#", "Operation", "Items", "Source", "Destination", "Status"];
+        let headers = ["#", "Operation", "Source", "Destination", "Status"];
         for (col, h) in headers.iter().enumerate() {
             let text = if col == 0 { h.to_string() } else { tr(h) };
             grid.attach(&label(&text, Some("heading")), col as i32, 0, 1, 1);
@@ -799,17 +808,11 @@ impl Window {
             dest_lbl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
             dest_lbl.set_hexpand(true);
             dest_lbl.set_tooltip_text(Some(&path));
-            // The first source, "+N" for the others; the tooltip lists them all.
-            let mut from = sources.first().map(|p| p.display().to_string()).unwrap_or_default();
-            if sources.len() > 1 {
-                from.push_str(&format!("  +{}", sources.len() - 1));
-            }
-            let all: Vec<String> = sources.iter().map(|p| p.display().to_string()).collect();
+            let from = sources.first().map(|p| p.display().to_string()).unwrap_or_default();
             let src_lbl = label(&from, None);
             src_lbl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
             src_lbl.set_hexpand(true);
-            src_lbl.set_tooltip_text(Some(&all.join("\n")));
-            let items_lbl = label(&sources.len().to_string(), Some("numeric"));
+            src_lbl.set_tooltip_text(Some(&from));
             let state_lbl = label(state.lines().next().unwrap_or_default(), None);
             state_lbl.set_tooltip_text(Some(state));
             let place = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -822,17 +825,15 @@ impl Window {
             }
             grid.attach(&place, 0, row, 1, 1);
             grid.attach(&kind, 1, row, 1, 1);
-            grid.attach(&items_lbl, 2, row, 1, 1);
-            grid.attach(&src_lbl, 3, row, 1, 1);
-            grid.attach(&dest_lbl, 4, row, 1, 1);
-            grid.attach(&state_lbl, 5, row, 1, 1);
+            grid.attach(&src_lbl, 2, row, 1, 1);
+            grid.attach(&dest_lbl, 3, row, 1, 1);
+            grid.attach(&state_lbl, 4, row, 1, 1);
             if state.contains('\n') {
                 state_lbl.add_css_class("error");
             }
-            let cells: [gtk::Widget; 6] = [
+            let cells: [gtk::Widget; 5] = [
                 place.upcast(),
                 kind.upcast(),
-                items_lbl.upcast(),
                 src_lbl.upcast(),
                 dest_lbl.upcast(),
                 state_lbl.upcast(),
