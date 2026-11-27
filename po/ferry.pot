@@ -159,3 +159,153 @@ msgstr ""
 #: src/ui.rs
 msgid "Show or hide the graph"
 msgstr ""
+
+#: src/ui.rs
+msgid "Drag more files here to add them"
+msgstr ""
+
+#: src/ui.rs
+msgid "Copy {n} item to “{dest}”"
+msgid_plural "Copy {n} items to “{dest}”"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs
+msgid "Move {n} item to “{dest}”"
+msgid_plural "Move {n} items to “{dest}”"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs
+msgid "Waiting"
+msgstr ""
+
+#: src/ui.rs
+msgid "Remove from queue"
+msgstr ""
+
+#: src/ui.rs
+msgid "Stop all operations?"
+msgstr ""
+
+#: src/ui.rs
+msgid "There are queued operations. Closing the window cancels them all."
+msgstr ""
+
+#: src/ui.rs
+msgid "Keep running"
+msgstr ""
+
+#: src/ui.rs
+msgid "Stop all"
+msgstr ""
+
+#: src/ui.rs
+msgid "“{a}” is already part of this operation."
+msgstr ""
+
+#: src/ui.rs
+msgid "“{a}” is inside “{b}”, which this operation is already handling."
+msgstr ""
+
+#: src/ui.rs
+msgid "“{a}” contains “{b}”, which this operation is already handling."
+msgstr ""
+
+#: src/ui.rs
+msgid "“{a}” is still being written to “{b}” by this operation: it may be incomplete."
+msgstr ""
+
+#: src/ui.rs
+msgid "Writing to “{a}” touches “{b}”, which this operation is reading."
+msgstr ""
+
+#: src/ui.rs
+msgid "This operation is already writing “{a}”."
+msgstr ""
+
+#: src/ui.rs
+msgid "Running operation: {op}"
+msgstr ""
+
+#: src/ui.rs
+msgid "Waiting operation: {op}"
+msgstr ""
+
+#: src/ui.rs
+msgid "If you queue it anyway it runs after the others: files may already have been moved, or you may get conflicts."
+msgstr ""
+
+#: src/ui.rs
+msgid "This folder is already in the queue"
+msgstr ""
+
+#: src/ui.rs
+msgid "Do not add"
+msgstr ""
+
+#: src/ui.rs
+msgid "Queue anyway"
+msgstr ""
+
+#: src/ui.rs
+msgid "Show queue"
+msgstr ""
+
+#: src/ui.rs
+msgid "Queue"
+msgstr ""
+
+#: src/ui.rs
+msgid "{n} operation waiting"
+msgid_plural "{n} operations waiting"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs
+msgid "Next: {op}"
+msgstr ""
+
+#: src/ui.rs
+msgid "{n} finished"
+msgid_plural "{n} finished"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs
+msgid "{n} with errors"
+msgid_plural "{n} with errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs
+msgid "Operation"
+msgstr ""
+
+#: src/ui.rs
+msgid "Items"
+msgstr ""
+
+#: src/ui.rs
+msgid "Destination"
+msgstr ""
+
+#: src/ui.rs
+msgid "Status"
+msgstr ""
+
+#: src/ui.rs
+msgid "Running"
+msgstr ""
+
+#: src/ui.rs
+msgid "Move up"
+msgstr ""
+
+#: src/ui.rs
+msgid "Move down"
+msgstr ""
+
+#: src/ui.rs
+msgid "the file changed while it was being copied: the original was kept"
+msgstr ""

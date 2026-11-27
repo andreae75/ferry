@@ -1,13 +1,16 @@
-use crate::engine::{self, Control, Decision, Job, Mode, Msg};
+use crate::clash::{self, Clash, Item};
+use crate::engine::{self, Control, Decision, Job, Mode, Msg, Progress, Queue};
 use crate::i18n::{tr, trf, trn};
 use adw::prelude::*;
 use gtk::glib;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// One `ferry copy|move` command line.
 pub struct Params {
     pub sources: Vec<PathBuf>,
     pub dest: Option<PathBuf>,
@@ -129,369 +132,878 @@ fn make_graph(data: Rc<RefCell<VecDeque<(f64, f64)>>>) -> gtk::DrawingArea {
     area
 }
 
-pub fn build(app: &adw::Application, p: Params) {
-    let hold = app.hold();
-    let mode = p.mode;
-    let n = p.sources.len() as u32;
+/// A copy or move, running or waiting in the queue.
+struct Task {
+    mode: Mode,
+    dest: PathBuf,
+    /// Sources not yet picked up by the engine; drops add to it.
+    sources: Arc<Queue>,
+    items: Cell<u32>,
+    /// What it touches, to warn about overlapping operations.
+    paths: RefCell<Vec<Item>>,
+}
 
-    let win = adw::ApplicationWindow::builder()
-        .application(app)
-        .default_width(520)
-        .resizable(false)
-        .build();
-    win.set_title(Some(&match mode {
-        Mode::Copy => tr("Copy"),
-        Mode::Move => tr("Move"),
-    }));
-
-    let status = gtk::Label::builder()
-        .label(tr("Preparing…"))
-        .xalign(0.0)
-        .wrap(true)
-        .css_classes(["title-3"])
-        .build();
-    let current = gtk::Label::builder()
-        .xalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::Middle)
-        .css_classes(["dim-label"])
-        .build();
-    let bar = gtk::ProgressBar::new();
-    let bytes_lbl = gtk::Label::builder().xalign(0.0).hexpand(true).build();
-    let speed_lbl = gtk::Label::builder().xalign(1.0).build();
-    let eta_lbl = gtk::Label::builder().xalign(0.0).css_classes(["dim-label"]).build();
-    let files_lbl = gtk::Label::builder().xalign(1.0).css_classes(["dim-label"]).build();
-    let errors_lbl = gtk::Label::builder()
-        .xalign(0.0)
-        .wrap(true)
-        .selectable(true)
-        .visible(false)
-        .css_classes(["error"])
-        .build();
-
-    let row1 = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row1.append(&bytes_lbl);
-    row1.append(&speed_lbl);
-    let row2 = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    eta_lbl.set_hexpand(true);
-    row2.append(&eta_lbl);
-    row2.append(&files_lbl);
-
-    let pause_btn = icon_button("media-playback-pause-symbolic", "⏸", &tr("Pause"));
-    let cancel_btn = icon_button("media-playback-stop-symbolic", "⏹", &tr("Cancel"));
-    let graph_data: Rc<RefCell<VecDeque<(f64, f64)>>> = Rc::new(RefCell::new(VecDeque::new()));
-    let graph = make_graph(graph_data.clone());
-    let last_speed = Rc::new(Cell::new(0.0_f64));
-    let running = Rc::new(Cell::new(true));
-
-    // The graph can be collapsed, leaving only the progress bar and the stats.
-    // The choice is remembered in ~/.config/ferry/graph-collapsed.
-    let collapsed_file = glib::user_config_dir().join("ferry").join("graph-collapsed");
-    let collapsed = collapsed_file.exists();
-    let revealer = gtk::Revealer::builder()
-        .child(&graph)
-        .reveal_child(!collapsed)
-        .transition_type(gtk::RevealerTransitionType::SlideDown)
-        .build();
-    let toggle = gtk::Button::builder()
-        .css_classes(["flat", "circular"])
-        .tooltip_text(tr("Show or hide the graph"))
-        .build();
-    if collapsed {
-        set_icon(&toggle, "pan-down-symbolic", "▾");
-    } else {
-        set_icon(&toggle, "pan-up-symbolic", "▴");
+impl Task {
+    fn new(mode: Mode, dest: PathBuf, sources: Vec<PathBuf>) -> Rc<Self> {
+        let queue = Queue::new();
+        let items = Cell::new(sources.len() as u32);
+        let paths = RefCell::new(clash::items(&sources, &dest));
+        queue.add(sources);
+        Rc::new(Self { mode, dest, sources: queue, items, paths })
     }
-    bar.set_hexpand(true);
-    bar.set_valign(gtk::Align::Center);
-    let bar_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    bar_row.append(&bar);
-    bar_row.append(&toggle);
-    {
-        let revealer = revealer.clone();
-        let file = collapsed_file.clone();
-        toggle.connect_clicked(move |b| {
-            let show = !revealer.reveals_child();
-            revealer.set_reveal_child(show);
-            if show {
-                set_icon(b, "pan-up-symbolic", "▴");
-                let _ = std::fs::remove_file(&file);
-            } else {
-                set_icon(b, "pan-down-symbolic", "▾");
-                if let Some(d) = file.parent() {
-                    let _ = std::fs::create_dir_all(d);
-                }
-                let _ = std::fs::write(&file, "1");
-            }
-        });
-    }
-    let close_btn = button(&tr("Close"), Some("suggested-action"));
-    close_btn.set_visible(false);
-    let btns = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    btns.set_halign(gtk::Align::Center);
-    btns.append(&pause_btn);
-    btns.append(&cancel_btn);
-    btns.append(&close_btn);
 
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    body.set_margin_top(18);
-    body.set_margin_bottom(24);
-    body.set_margin_start(24);
-    body.set_margin_end(24);
-    for w in [
-        status.upcast_ref::<gtk::Widget>(),
-        current.upcast_ref(),
-        bar_row.upcast_ref(),
-        revealer.upcast_ref(),
-        row1.upcast_ref(),
-        row2.upcast_ref(),
-        errors_lbl.upcast_ref(),
-        btns.upcast_ref(),
-    ] {
-        body.append(w);
-    }
-    btns.set_margin_top(8);
-
-    let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
-    tv.set_content(Some(&body));
-    win.set_content(Some(&tv));
-
-    let ctl = Control::new();
-    {
-        let ctl = ctl.clone();
-        win.connect_close_request(move |_| {
-            ctl.cancel();
-            glib::Propagation::Proceed
-        });
-    }
-    {
-        let ctl = ctl.clone();
-        let cancel_btn2 = cancel_btn.clone();
-        cancel_btn.connect_clicked(move |_| {
-            ctl.cancel();
-            cancel_btn2.set_sensitive(false);
-        });
-    }
-    let paused = Rc::new(std::cell::Cell::new(false));
-    {
-        let ctl = ctl.clone();
-        let paused = paused.clone();
-        let status = status.clone();
-        pause_btn.connect_clicked(move |b| {
-            let now = !paused.get();
-            paused.set(now);
-            ctl.set_paused(now);
-            let (icon, glyph, tip) = if now {
-                ("media-playback-start-symbolic", "▶", tr("Resume"))
-            } else {
-                ("media-playback-pause-symbolic", "⏸", tr("Pause"))
-            };
-            set_icon(b, icon, glyph);
-            b.set_tooltip_text(Some(&tip));
-            if now {
-                status.set_label(&tr("Paused"));
-            }
-        });
-    }
-    {
-        let win = win.clone();
-        close_btn.connect_clicked(move |_| win.close());
-    }
-    win.present();
-
-    let sources = p.sources;
-    let dest_opt = p.dest;
-    let win2 = win.clone();
-    glib::spawn_future_local(async move {
-        let _hold = hold;
-        let dest = match dest_opt {
-            Some(d) => d,
-            None => {
-                let dlg = gtk::FileDialog::builder()
-                    .title(match mode {
-                        Mode::Copy => tr("Copy to which folder?"),
-                        Mode::Move => tr("Move to which folder?"),
-                    })
-                    .modal(true)
-                    .build();
-                if let Some(first) = sources.first().and_then(|s| s.parent()) {
-                    dlg.set_initial_folder(Some(&gtk::gio::File::for_path(first)));
-                }
-                match dlg.select_folder_future(Some(&win2)).await {
-                    Ok(f) => match f.path() {
-                        Some(p) => p,
-                        None => {
-                            win2.close();
-                            return;
-                        }
-                    },
-                    Err(_) => {
-                        win2.close();
-                        return;
-                    }
-                }
-            }
-        };
-
-        let dest_name = dest
+    fn dest_name(&self) -> String {
+        self.dest
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| dest.display().to_string());
-        let args = [("n", n.to_string()), ("dest", dest_name)];
-        let title = match mode {
+            .unwrap_or_else(|| self.dest.display().to_string())
+    }
+
+    /// Title while running.
+    fn running_title(&self) -> String {
+        let n = self.items.get();
+        let args = [("n", n.to_string()), ("dest", self.dest_name())];
+        match self.mode {
             Mode::Copy => trn("Copying {n} item to “{dest}”", "Copying {n} items to “{dest}”", n, &args),
             Mode::Move => trn("Moving {n} item to “{dest}”", "Moving {n} items to “{dest}”", n, &args),
+        }
+    }
+
+    /// Title in the list.
+    fn list_title(&self) -> String {
+        let n = self.items.get();
+        let args = [("n", n.to_string()), ("dest", self.dest_name())];
+        match self.mode {
+            Mode::Copy => trn("Copy {n} item to “{dest}”", "Copy {n} items to “{dest}”", n, &args),
+            Mode::Move => trn("Move {n} item to “{dest}”", "Move {n} items to “{dest}”", n, &args),
+        }
+    }
+}
+
+struct Finished {
+    mode: Mode,
+    dest: PathBuf,
+    items: u32,
+    result: String,
+    failed: bool,
+}
+
+/// The single Ferry window: runs one task at a time, the others wait.
+pub struct Window {
+    app: adw::Application,
+    win: adw::ApplicationWindow,
+    status: gtk::Label,
+    current_lbl: gtk::Label,
+    bar: gtk::ProgressBar,
+    bytes_lbl: gtk::Label,
+    speed_lbl: gtk::Label,
+    eta_lbl: gtk::Label,
+    files_lbl: gtk::Label,
+    errors_lbl: gtk::Label,
+    pause_btn: gtk::Button,
+    cancel_btn: gtk::Button,
+    close_btn: gtk::Button,
+    graph: gtk::DrawingArea,
+    graph_data: Rc<RefCell<VecDeque<(f64, f64)>>>,
+    summary: gtk::Box,
+    summary_lbl: gtk::Label,
+    queue_btn: gtk::Button,
+    /// The queue window, while open.
+    queue_win: RefCell<Option<(adw::Window, gtk::Grid)>>,
+
+    ctl: RefCell<Arc<Control>>,
+    running: RefCell<Option<Rc<Task>>>,
+    pending: RefCell<VecDeque<Rc<Task>>>,
+    finished: RefCell<Vec<Finished>>,
+    /// Operation and destination of the last task, for drops made after the end.
+    last: RefCell<Option<(Mode, PathBuf)>>,
+    paused: Cell<bool>,
+    last_speed: Cell<f64>,
+    /// Counts the tasks run, to stop the previous graph timer.
+    generation: Cell<u32>,
+    closed: Cell<bool>,
+}
+
+impl Window {
+    pub fn new(app: &adw::Application) -> Rc<Self> {
+        let win = adw::ApplicationWindow::builder()
+            .application(app)
+            .default_width(520)
+            .resizable(false)
+            .title("Ferry")
+            .build();
+
+        let status = gtk::Label::builder()
+            .label(tr("Preparing…"))
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["title-3"])
+            .build();
+        let current_lbl = gtk::Label::builder()
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .css_classes(["dim-label"])
+            .build();
+        let bar = gtk::ProgressBar::new();
+        let bytes_lbl = gtk::Label::builder().xalign(0.0).hexpand(true).build();
+        let speed_lbl = gtk::Label::builder().xalign(1.0).build();
+        let eta_lbl = gtk::Label::builder().xalign(0.0).css_classes(["dim-label"]).build();
+        let files_lbl = gtk::Label::builder().xalign(1.0).css_classes(["dim-label"]).build();
+        let errors_lbl = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .selectable(true)
+            .visible(false)
+            .css_classes(["error"])
+            .build();
+        let hint = gtk::Label::builder()
+            .label(tr("Drag more files here to add them"))
+            .wrap(true)
+            .css_classes(["dim-label", "caption"])
+            .build();
+
+        let row1 = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row1.append(&bytes_lbl);
+        row1.append(&speed_lbl);
+        let row2 = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        eta_lbl.set_hexpand(true);
+        row2.append(&eta_lbl);
+        row2.append(&files_lbl);
+
+        let pause_btn = icon_button("media-playback-pause-symbolic", "⏸", &tr("Pause"));
+        let cancel_btn = icon_button("media-playback-stop-symbolic", "⏹", &tr("Cancel"));
+        let graph_data: Rc<RefCell<VecDeque<(f64, f64)>>> = Rc::new(RefCell::new(VecDeque::new()));
+        let graph = make_graph(graph_data.clone());
+
+        // The graph can be collapsed, leaving only the progress bar and the stats.
+        // The choice is remembered in ~/.config/ferry/graph-collapsed.
+        let collapsed_file = glib::user_config_dir().join("ferry").join("graph-collapsed");
+        let collapsed = collapsed_file.exists();
+        let revealer = gtk::Revealer::builder()
+            .child(&graph)
+            .reveal_child(!collapsed)
+            .transition_type(gtk::RevealerTransitionType::SlideDown)
+            .build();
+        let toggle = gtk::Button::builder()
+            .css_classes(["flat", "circular"])
+            .tooltip_text(tr("Show or hide the graph"))
+            .build();
+        if collapsed {
+            set_icon(&toggle, "pan-down-symbolic", "▾");
+        } else {
+            set_icon(&toggle, "pan-up-symbolic", "▴");
+        }
+        bar.set_hexpand(true);
+        bar.set_valign(gtk::Align::Center);
+        let bar_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        bar_row.append(&bar);
+        bar_row.append(&toggle);
+        {
+            let revealer = revealer.clone();
+            toggle.connect_clicked(move |b| {
+                let show = !revealer.reveals_child();
+                revealer.set_reveal_child(show);
+                if show {
+                    set_icon(b, "pan-up-symbolic", "▴");
+                    let _ = std::fs::remove_file(&collapsed_file);
+                } else {
+                    set_icon(b, "pan-down-symbolic", "▾");
+                    if let Some(d) = collapsed_file.parent() {
+                        let _ = std::fs::create_dir_all(d);
+                    }
+                    let _ = std::fs::write(&collapsed_file, "1");
+                }
+            });
+        }
+        let close_btn = button(&tr("Close"), Some("suggested-action"));
+        close_btn.set_visible(false);
+        let btns = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        btns.set_halign(gtk::Align::Center);
+        btns.set_margin_top(8);
+        btns.append(&pause_btn);
+        btns.append(&cancel_btn);
+        btns.append(&close_btn);
+
+        // Short summary of the queue; the details are in their own window.
+        let summary_lbl = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .wrap(true)
+            .css_classes(["dim-label"])
+            .build();
+        let queue_btn = icon_button("view-list-symbolic", "☰", &tr("Show queue"));
+        queue_btn.set_valign(gtk::Align::Center);
+        let summary = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        summary.set_margin_top(6);
+        summary.set_visible(false);
+        summary.append(&summary_lbl);
+        summary.append(&queue_btn);
+
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        body.set_margin_top(18);
+        body.set_margin_bottom(24);
+        body.set_margin_start(24);
+        body.set_margin_end(24);
+        for w in [
+            status.upcast_ref::<gtk::Widget>(),
+            current_lbl.upcast_ref(),
+            bar_row.upcast_ref(),
+            revealer.upcast_ref(),
+            row1.upcast_ref(),
+            row2.upcast_ref(),
+            errors_lbl.upcast_ref(),
+            btns.upcast_ref(),
+            summary.upcast_ref(),
+            hint.upcast_ref(),
+        ] {
+            body.append(w);
+        }
+
+        let tv = adw::ToolbarView::new();
+        tv.add_top_bar(&adw::HeaderBar::new());
+        tv.set_content(Some(&body));
+        win.set_content(Some(&tv));
+
+        let this = Rc::new(Window {
+            app: app.clone(),
+            win,
+            status,
+            current_lbl,
+            bar,
+            bytes_lbl,
+            speed_lbl,
+            eta_lbl,
+            files_lbl,
+            errors_lbl,
+            pause_btn,
+            cancel_btn,
+            close_btn,
+            graph,
+            graph_data,
+            summary,
+            summary_lbl,
+            queue_btn,
+            queue_win: RefCell::new(None),
+            ctl: RefCell::new(Control::new()),
+            running: RefCell::new(None),
+            pending: RefCell::default(),
+            finished: RefCell::default(),
+            last: RefCell::new(None),
+            paused: Cell::new(false),
+            last_speed: Cell::new(0.0),
+            generation: Cell::new(0),
+            closed: Cell::new(false),
+        });
+        this.connect_signals();
+        this
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.get()
+    }
+
+    fn connect_signals(self: &Rc<Self>) {
+        let this = self.clone();
+        self.win.connect_close_request(move |_| {
+            // Waiting tasks would be lost: ask first.
+            if !this.closed.get() && !this.pending.borrow().is_empty() {
+                this.confirm_close();
+                return glib::Propagation::Stop;
+            }
+            this.closed.set(true);
+            this.pending.borrow_mut().clear();
+            this.ctl.borrow().cancel();
+            glib::Propagation::Proceed
+        });
+        let this = self.clone();
+        self.cancel_btn.connect_clicked(move |b| {
+            this.ctl.borrow().cancel();
+            b.set_sensitive(false);
+        });
+        let this = self.clone();
+        self.pause_btn.connect_clicked(move |_| {
+            this.set_paused(!this.paused.get());
+            this.refresh_list();
+        });
+        let win = self.win.clone();
+        self.close_btn.connect_clicked(move |_| win.close());
+        let this = self.clone();
+        self.queue_btn.connect_clicked(move |_| this.show_queue());
+
+        // Drop files on the window: same operation, same destination.
+        let drop_target = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY);
+        let this = self.clone();
+        drop_target.connect_drop(move |_, value, _, _| {
+            let Ok(list) = value.get::<gtk::gdk::FileList>() else {
+                return false;
+            };
+            let sources: Vec<PathBuf> = list.files().iter().filter_map(|f| f.path()).collect();
+            !sources.is_empty() && this.add_dropped(sources)
+        });
+        self.win.add_controller(drop_target);
+    }
+
+    fn confirm_close(self: &Rc<Self>) {
+        let dlg = adw::AlertDialog::new(
+            Some(&tr("Stop all operations?")),
+            Some(&tr("There are queued operations. Closing the window cancels them all.")),
+        );
+        dlg.add_responses(&[("keep", &tr("Keep running")), ("stop", &tr("Stop all"))]);
+        dlg.set_response_appearance("stop", adw::ResponseAppearance::Destructive);
+        dlg.set_default_response(Some("keep"));
+        dlg.set_close_response("keep");
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            if dlg.choose_future(Some(&this.win)).await == "stop" {
+                this.pending.borrow_mut().clear();
+                this.win.close();
+            }
+        });
+    }
+
+    fn set_paused(&self, p: bool) {
+        self.paused.set(p);
+        self.ctl.borrow().set_paused(p);
+        let (icon, glyph, tip) = if p {
+            ("media-playback-start-symbolic", "▶", tr("Resume"))
+        } else {
+            ("media-playback-pause-symbolic", "⏸", tr("Pause"))
         };
-        status.set_label(&title);
+        set_icon(&self.pause_btn, icon, glyph);
+        self.pause_btn.set_tooltip_text(Some(&tip));
+        if p {
+            self.status.set_label(&tr("Paused"));
+        } else if let Some(t) = self.running.borrow().as_ref() {
+            self.status.set_label(&t.running_title());
+        }
+    }
+
+    /// Handles a new command line: asks for the folder if needed, then queues it.
+    pub fn submit(self: &Rc<Self>, p: Params) {
+        self.win.present();
+        let this = self.clone();
+        let hold = self.app.hold();
+        glib::spawn_future_local(async move {
+            let _hold = hold;
+            let dest = match p.dest {
+                Some(d) => d,
+                None => match this.choose_folder(p.mode, &p.sources).await {
+                    Some(d) => d,
+                    None => {
+                        if this.running.borrow().is_none() && this.finished.borrow().is_empty() {
+                            this.win.close();
+                        }
+                        return;
+                    }
+                },
+            };
+            let new = clash::items(&p.sources, &dest);
+            if this.confirm_overlap(&new).await && !this.closed.get() {
+                this.enqueue(Task::new(p.mode, dest, p.sources));
+            } else if this.running.borrow().is_none() && this.finished.borrow().is_empty() {
+                this.win.close();
+            }
+        });
+    }
+
+    async fn choose_folder(&self, mode: Mode, sources: &[PathBuf]) -> Option<PathBuf> {
+        let dlg = gtk::FileDialog::builder()
+            .title(match mode {
+                Mode::Copy => tr("Copy to which folder?"),
+                Mode::Move => tr("Move to which folder?"),
+            })
+            .modal(true)
+            .build();
+        if let Some(parent) = sources.first().and_then(|s| s.parent()) {
+            dlg.set_initial_folder(Some(&gtk::gio::File::for_path(parent)));
+        }
+        dlg.select_folder_future(Some(&self.win)).await.ok()?.path()
+    }
+
+    /// If `new` overlaps a running or waiting task, explains how and asks
+    /// whether to queue it anyway. True = go ahead.
+    async fn confirm_overlap(&self, new: &[Item]) -> bool {
+        let found = {
+            let running = self.running.borrow();
+            let pending = self.pending.borrow();
+            running
+                .iter()
+                .map(|t| (t, true))
+                .chain(pending.iter().map(|t| (t, false)))
+                .find_map(|(t, active)| {
+                    clash::find(new, &t.paths.borrow()).map(|c| (c, t.list_title(), active))
+                })
+        };
+        let Some((clash, operation, active)) = found else {
+            return true;
+        };
+        let (template, new_path, queued_path) = match &clash {
+            Clash::SameSource(a, b) => (tr("“{a}” is already part of this operation."), a, b),
+            Clash::InsideSource(a, b) => (tr("“{a}” is inside “{b}”, which this operation is already handling."), a, b),
+            Clash::ContainsSource(a, b) => (tr("“{a}” contains “{b}”, which this operation is already handling."), a, b),
+            Clash::SourceIsTarget(a, b) => (tr("“{a}” is still being written to “{b}” by this operation: it may be incomplete."), a, b),
+            Clash::TargetIsSource(a, b) => (tr("Writing to “{a}” touches “{b}”, which this operation is reading."), a, b),
+            Clash::SameTarget(a, b) => (tr("This operation is already writing “{a}”."), a, b),
+        };
+        let why = template
+            .replace("{a}", &new_path.display().to_string())
+            .replace("{b}", &queued_path.display().to_string());
+        let which = if active {
+            trf("Running operation: {op}", &[("op", operation)])
+        } else {
+            trf("Waiting operation: {op}", &[("op", operation)])
+        };
+        let note = tr("If you queue it anyway it runs after the others: files may already have been moved, or you may get conflicts.");
+        let dlg = adw::AlertDialog::new(
+            Some(&tr("This folder is already in the queue")),
+            Some(&format!("{why}\n\n{which}\n\n{note}")),
+        );
+        dlg.add_responses(&[("no", &tr("Do not add")), ("yes", &tr("Queue anyway"))]);
+        dlg.set_default_response(Some("no"));
+        dlg.set_close_response("no");
+        dlg.choose_future(Some(&self.win)).await == "yes"
+    }
+
+    fn add_dropped(self: &Rc<Self>, sources: Vec<PathBuf>) -> bool {
+        let like = self
+            .running
+            .borrow()
+            .as_ref()
+            .map(|t| (t.mode, t.dest.clone()))
+            .or_else(|| self.last.borrow().clone());
+        let Some((mode, dest)) = like else {
+            return false;
+        };
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let new = clash::items(&sources, &dest);
+            if !this.confirm_overlap(&new).await || this.closed.get() {
+                return;
+            }
+            // Join the running task if it is still the same kind of operation.
+            let running = this.running.borrow().clone();
+            if let Some(t) = running.filter(|t| t.mode == mode && t.dest == dest) {
+                // The engine processes an identical source only once.
+                let fresh: Vec<Item> = new
+                    .iter()
+                    .filter(|n| !t.paths.borrow().iter().any(|q| q.src == n.src))
+                    .cloned()
+                    .collect();
+                if fresh.is_empty() {
+                    return;
+                }
+                if t.sources.add(sources.clone()) {
+                    t.items.set(t.items.get() + fresh.len() as u32);
+                    t.paths.borrow_mut().extend(fresh);
+                    if !this.paused.get() {
+                        this.status.set_label(&t.running_title());
+                    }
+                    this.refresh_list();
+                    return;
+                }
+                // The engine just ended: queue a new task like it.
+            }
+            this.enqueue(Task::new(mode, dest, sources));
+        });
+        true
+    }
+
+    fn enqueue(self: &Rc<Self>, task: Rc<Task>) {
+        self.pending.borrow_mut().push_back(task);
+        if self.running.borrow().is_none() {
+            self.start_next();
+        }
+        self.refresh_list();
+    }
+
+    /// Updates the summary in the main window and, if open, the queue window.
+    fn refresh_list(self: &Rc<Self>) {
+        let pending = self.pending.borrow();
+        let finished = self.finished.borrow();
+        let waiting = pending.len() as u32;
+        let failed = finished.iter().filter(|f| f.failed).count() as u32;
+        let mut lines = Vec::new();
+        if let Some(next) = pending.front() {
+            lines.push(trn(
+                "{n} operation waiting",
+                "{n} operations waiting",
+                waiting,
+                &[("n", waiting.to_string())],
+            ));
+            lines.push(trf("Next: {op}", &[("op", next.list_title())]));
+        }
+        // With a single task the main area already says everything.
+        if finished.len() > 1 || (!finished.is_empty() && self.running.borrow().is_some()) {
+            let done = finished.len() as u32;
+            lines.push(trn("{n} finished", "{n} finished", done, &[("n", done.to_string())]));
+        }
+        if failed > 0 && self.running.borrow().is_some() {
+            lines.push(trn(
+                "{n} with errors",
+                "{n} with errors",
+                failed,
+                &[("n", failed.to_string())],
+            ));
+        }
+        self.summary_lbl.set_label(&lines.join("\n"));
+        self.summary.set_visible(!lines.is_empty());
+        drop((pending, finished));
+        self.fill_queue();
+    }
+
+    fn show_queue(self: &Rc<Self>) {
+        if let Some((w, _)) = self.queue_win.borrow().as_ref() {
+            w.present();
+            return;
+        }
+        let grid = gtk::Grid::builder()
+            .column_spacing(18)
+            .row_spacing(8)
+            .margin_top(12)
+            .margin_bottom(18)
+            .margin_start(18)
+            .margin_end(18)
+            .build();
+        let scroll = gtk::ScrolledWindow::builder().child(&grid).vexpand(true).build();
+        let tv = adw::ToolbarView::new();
+        tv.add_top_bar(&adw::HeaderBar::new());
+        tv.set_content(Some(&scroll));
+        let w = adw::Window::builder()
+            .title(tr("Queue"))
+            .default_width(760)
+            .default_height(360)
+            .transient_for(&self.win)
+            .destroy_with_parent(true)
+            .content(&tv)
+            .build();
+        let this = self.clone();
+        w.connect_close_request(move |_| {
+            this.queue_win.borrow_mut().take();
+            glib::Propagation::Proceed
+        });
+        *self.queue_win.borrow_mut() = Some((w.clone(), grid));
+        self.fill_queue();
+        w.present();
+    }
+
+    /// Rows: finished tasks, then the running one (position 1), then the
+    /// waiting ones, which can be moved up and down.
+    fn fill_queue(self: &Rc<Self>) {
+        let Some(grid) = self.queue_win.borrow().as_ref().map(|q| q.1.clone()) else {
+            return;
+        };
+        while let Some(child) = grid.first_child() {
+            grid.remove(&child);
+        }
+        let label = |text: &str, class: Option<&str>| {
+            let l = gtk::Label::builder().label(text).xalign(0.0).build();
+            if let Some(c) = class {
+                l.add_css_class(c);
+            }
+            l
+        };
+        let headers = ["#", "Operation", "Items", "Destination", "Status"];
+        for (col, h) in headers.iter().enumerate() {
+            let text = if col == 0 { h.to_string() } else { tr(h) };
+            grid.attach(&label(&text, Some("heading")), col as i32, 0, 1, 1);
+        }
+        let mut row = 0;
+        let mut add_row = |position: String, mode: Mode, items: u32, dest: &Path, state: &str| {
+            row += 1;
+            // A different icon (and colour) tells copies from moves at a glance.
+            let (operation, icon, class) = match mode {
+                Mode::Copy => (tr("Copy"), "edit-copy-symbolic", "accent"),
+                Mode::Move => (tr("Move"), "edit-cut-symbolic", "warning"),
+            };
+            let kind = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let image = gtk::Image::from_icon_name(icon);
+            image.add_css_class(class);
+            kind.append(&image);
+            kind.append(&label(&operation, None));
+            let path = dest.display().to_string();
+            let dest_lbl = label(&path, None);
+            dest_lbl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            dest_lbl.set_hexpand(true);
+            dest_lbl.set_tooltip_text(Some(&path));
+            let state_lbl = label(state.lines().next().unwrap_or_default(), None);
+            state_lbl.set_tooltip_text(Some(state));
+            grid.attach(&label(&position, Some("numeric")), 0, row, 1, 1);
+            grid.attach(&kind, 1, row, 1, 1);
+            grid.attach(&label(&items.to_string(), Some("numeric")), 2, row, 1, 1);
+            grid.attach(&dest_lbl, 3, row, 1, 1);
+            grid.attach(&state_lbl, 4, row, 1, 1);
+            if state.contains('\n') {
+                state_lbl.add_css_class("error");
+            }
+            row
+        };
+
+        for f in self.finished.borrow().iter() {
+            add_row("✓".into(), f.mode, f.items, &f.dest, &f.result);
+        }
+        let mut position = 0;
+        if let Some(t) = self.running.borrow().as_ref() {
+            position = 1;
+            let state = if self.paused.get() { tr("Paused") } else { tr("Running") };
+            add_row(position.to_string(), t.mode, t.items.get(), &t.dest, &state);
+        }
+        let pending = self.pending.borrow();
+        for (i, t) in pending.iter().enumerate() {
+            position += 1;
+            let r = add_row(position.to_string(), t.mode, t.items.get(), &t.dest, &tr("Waiting"));
+            let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            let small = |icon: &str, glyph: &str, tip: String| {
+                let b = gtk::Button::builder().css_classes(["flat", "circular"]).tooltip_text(tip).build();
+                set_icon(&b, icon, glyph);
+                b
+            };
+            let up = small("go-up-symbolic", "▲", tr("Move up"));
+            let down = small("go-down-symbolic", "▼", tr("Move down"));
+            let remove = small("window-close-symbolic", "✕", tr("Remove from queue"));
+            up.set_sensitive(i > 0);
+            down.set_sensitive(i + 1 < pending.len());
+            for (b, delta) in [(&up, -1), (&down, 1)] {
+                let (this, t) = (self.clone(), t.clone());
+                b.connect_clicked(move |_| this.move_task(&t, delta));
+            }
+            let (this, t) = (self.clone(), t.clone());
+            remove.connect_clicked(move |_| {
+                this.pending.borrow_mut().retain(|x| !Rc::ptr_eq(x, &t));
+                this.refresh_list();
+            });
+            buttons.append(&up);
+            buttons.append(&down);
+            buttons.append(&remove);
+            grid.attach(&buttons, 5, r, 1, 1);
+        }
+    }
+
+    /// Moves a waiting task one place up (-1) or down (1).
+    fn move_task(self: &Rc<Self>, task: &Rc<Task>, delta: isize) {
+        {
+            let mut pending = self.pending.borrow_mut();
+            let Some(i) = pending.iter().position(|x| Rc::ptr_eq(x, task)) else {
+                return;
+            };
+            let Some(j) = i.checked_add_signed(delta).filter(|&j| j < pending.len()) else {
+                return;
+            };
+            pending.swap(i, j);
+        }
+        // Rebuild after the click has been handled: the button is in the grid.
+        let this = self.clone();
+        glib::idle_add_local_once(move || this.refresh_list());
+    }
+
+    fn start_next(self: &Rc<Self>) {
+        let Some(task) = self.pending.borrow_mut().pop_front() else {
+            return;
+        };
+        *self.running.borrow_mut() = Some(task.clone());
+        *self.last.borrow_mut() = Some((task.mode, task.dest.clone()));
+        *self.ctl.borrow_mut() = Control::new();
+        let id = self.generation.get() + 1;
+        self.generation.set(id);
+
+        self.set_paused(false);
+        self.last_speed.set(0.0);
+        self.graph_data.borrow_mut().clear();
+        self.bar.set_fraction(0.0);
+        for l in [&self.current_lbl, &self.bytes_lbl, &self.speed_lbl, &self.eta_lbl, &self.files_lbl] {
+            l.set_label("");
+        }
+        self.errors_lbl.set_visible(false);
+        self.close_btn.set_visible(false);
+        self.pause_btn.set_visible(true);
+        self.cancel_btn.set_visible(true);
+        self.cancel_btn.set_sensitive(true);
 
         // Sample the speed twice a second so pauses show up as a flat line.
-        {
-            let (data, area) = (graph_data.clone(), graph.clone());
-            let (paused, last_speed, running) = (paused.clone(), last_speed.clone(), running.clone());
-            let t0 = Instant::now();
-            glib::timeout_add_local(Duration::from_millis(500), move || {
-                if !running.get() {
-                    return glib::ControlFlow::Break;
-                }
-                let v = if paused.get() { 0.0 } else { last_speed.get() };
-                let mut d = data.borrow_mut();
+        let this = self.clone();
+        let t0 = Instant::now();
+        glib::timeout_add_local(Duration::from_millis(500), move || {
+            if this.generation.get() != id || this.running.borrow().is_none() {
+                return glib::ControlFlow::Break;
+            }
+            let v = if this.paused.get() { 0.0 } else { this.last_speed.get() };
+            {
+                let mut d = this.graph_data.borrow_mut();
                 d.push_back((t0.elapsed().as_secs_f64(), v));
                 while d.len() > 400 {
                     d.pop_front();
                 }
-                drop(d);
-                area.queue_draw();
-                glib::ControlFlow::Continue
-            });
-        }
+            }
+            this.graph.queue_draw();
+            glib::ControlFlow::Continue
+        });
 
         let (tx, rx) = async_channel::unbounded::<Msg>();
         let job = Job {
-            sources,
-            dest,
-            mode,
+            queue: task.sources.clone(),
+            dest: task.dest.clone(),
+            mode: task.mode,
             copy_label: tr("copy"),
             msg_inside: tr("the destination is inside the source folder"),
             msg_is_dir: tr("a folder with this name already exists"),
+            msg_changed: tr("the file changed while it was being copied: the original was kept"),
         };
-        let c2 = ctl.clone();
-        std::thread::spawn(move || engine::run(job, c2, tx));
+        let ctl = self.ctl.borrow().clone();
+        std::thread::spawn(move || engine::run(job, ctl, tx));
 
-        while let Ok(msg) = rx.recv().await {
-            match msg {
-                Msg::Scanning => {}
-                Msg::Progress(pr) => {
-                    let frac = if pr.total > 0 { pr.done as f64 / pr.total as f64 } else { 0.0 };
-                    bar.set_fraction(frac.min(1.0));
-                    current.set_label(&pr.current);
-                    bytes_lbl.set_label(&trf(
-                        "{a} of {b}",
-                        &[("a", human_bytes(pr.done as f64)), ("b", human_bytes(pr.total as f64))],
-                    ));
-                    files_lbl.set_label(&trf(
-                        "{a} of {b} files",
-                        &[("a", pr.files_done.to_string()), ("b", pr.files_total.to_string())],
-                    ));
-                    if !paused.get() {
-                        last_speed.set(pr.speed);
-                        if pr.speed > 0.0 {
-                            speed_lbl.set_label(&format!("{}/s", human_bytes(pr.speed)));
-                            let left = pr.total.saturating_sub(pr.done) as f64 / pr.speed;
-                            eta_lbl.set_label(&trf(
-                                "{t} remaining",
-                                &[("t", human_time(Duration::from_secs_f64(left)))],
-                            ));
-                        } else {
-                            speed_lbl.set_label("");
-                            eta_lbl.set_label("");
+        let this = self.clone();
+        // Keeps the process alive until partial files have been cleaned up.
+        let hold = self.app.hold();
+        glib::spawn_future_local(async move {
+            let _hold = hold;
+            while let Ok(msg) = rx.recv().await {
+                match msg {
+                    Msg::Scanning => {}
+                    Msg::Progress(pr) => this.show_progress(pr),
+                    Msg::Conflict { name, reply } => {
+                        if !this.closed.get() {
+                            let _ = reply.send(this.ask_conflict(name).await);
                         }
                     }
-                }
-                Msg::Conflict { name, reply } => {
-                    let dlg = adw::AlertDialog::new(
-                        Some(&tr("File already exists")),
-                        Some(&trf(
-                            "“{name}” already exists in the destination folder. What do you want to do?",
-                            &[("name", name)],
-                        )),
-                    );
-                    dlg.add_responses(&[
-                        ("cancel", &tr("Cancel")),
-                        ("skip", &tr("Skip")),
-                        ("both", &tr("Keep both")),
-                        ("replace", &tr("Replace")),
-                    ]);
-                    dlg.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
-                    dlg.set_default_response(Some("both"));
-                    dlg.set_close_response("cancel");
-                    let all = gtk::CheckButton::with_label(&tr("Apply to all"));
-                    dlg.set_extra_child(Some(&all));
-                    let r = dlg.choose_future(Some(&win2)).await;
-                    let d = match r.as_str() {
-                        "skip" => Decision::Skip,
-                        "both" => Decision::KeepBoth,
-                        "replace" => Decision::Replace,
-                        _ => Decision::Cancel,
-                    };
-                    let _ = reply.send((d, all.is_active()));
-                }
-                Msg::Finished { errors, cancelled, bytes, files, elapsed } => {
-                    running.set(false);
-                    // Close the graph with a final point at the last known speed.
-                    {
-                        let mut d = graph_data.borrow_mut();
-                        if let Some(&(t, v)) = d.back() {
-                            d.push_back((t + 0.2, v));
-                        }
+                    Msg::Finished { errors, cancelled, bytes, files, elapsed } => {
+                        this.finish(errors, cancelled, bytes, files, elapsed);
+                        break;
                     }
-                    graph.queue_draw();
-                    pause_btn.set_visible(false);
-                    cancel_btn.set_visible(false);
-                    close_btn.set_visible(true);
-                    close_btn.grab_focus();
-                    speed_lbl.set_label("");
-                    eta_lbl.set_label("");
-                    current.set_label("");
-                    let nerr = errors.len() as u32;
-                    if cancelled {
-                        status.set_label(&tr("Cancelled"));
-                    } else {
-                        bar.set_fraction(1.0);
-                        if nerr == 0 {
-                            status.set_label(&tr("Completed"));
-                        } else {
-                            status.set_label(&trn(
-                                "Completed with {n} error",
-                                "Completed with {n} errors",
-                                nerr,
-                                &[("n", nerr.to_string())],
-                            ));
-                        }
-                    }
-                    bytes_lbl.set_label(&trf(
-                        "{files} files, {size} in {time} (average {speed}/s)",
-                        &[
-                            ("files", files.to_string()),
-                            ("size", human_bytes(bytes as f64)),
-                            ("time", human_time(elapsed)),
-                            (
-                                "speed",
-                                human_bytes(bytes as f64 / elapsed.as_secs_f64().max(0.001)),
-                            ),
-                        ],
-                    ));
-                    files_lbl.set_label("");
-                    if !errors.is_empty() {
-                        let mut t = errors.iter().take(6).cloned().collect::<Vec<_>>().join("\n");
-                        if errors.len() > 6 {
-                            t.push_str("\n…");
-                        }
-                        errors_lbl.set_label(&t);
-                        errors_lbl.set_visible(true);
-                    }
-                    break;
                 }
             }
+        });
+    }
+
+    fn show_progress(&self, pr: Progress) {
+        let frac = if pr.total > 0 { pr.done as f64 / pr.total as f64 } else { 0.0 };
+        self.bar.set_fraction(frac.min(1.0));
+        self.current_lbl.set_label(&pr.current);
+        self.bytes_lbl.set_label(&trf(
+            "{a} of {b}",
+            &[("a", human_bytes(pr.done as f64)), ("b", human_bytes(pr.total as f64))],
+        ));
+        self.files_lbl.set_label(&trf(
+            "{a} of {b} files",
+            &[("a", pr.files_done.to_string()), ("b", pr.files_total.to_string())],
+        ));
+        if !self.paused.get() {
+            self.last_speed.set(pr.speed);
+            if pr.speed > 0.0 {
+                self.speed_lbl.set_label(&format!("{}/s", human_bytes(pr.speed)));
+                let left = pr.total.saturating_sub(pr.done) as f64 / pr.speed;
+                self.eta_lbl.set_label(&trf(
+                    "{t} remaining",
+                    &[("t", human_time(Duration::from_secs_f64(left)))],
+                ));
+            } else {
+                self.speed_lbl.set_label("");
+                self.eta_lbl.set_label("");
+            }
         }
-    });
+    }
+
+    async fn ask_conflict(&self, name: String) -> (Decision, bool) {
+        let dlg = adw::AlertDialog::new(
+            Some(&tr("File already exists")),
+            Some(&trf(
+                "“{name}” already exists in the destination folder. What do you want to do?",
+                &[("name", name)],
+            )),
+        );
+        dlg.add_responses(&[
+            ("cancel", &tr("Cancel")),
+            ("skip", &tr("Skip")),
+            ("both", &tr("Keep both")),
+            ("replace", &tr("Replace")),
+        ]);
+        dlg.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
+        dlg.set_default_response(Some("both"));
+        dlg.set_close_response("cancel");
+        let all = gtk::CheckButton::with_label(&tr("Apply to all"));
+        dlg.set_extra_child(Some(&all));
+        let d = match dlg.choose_future(Some(&self.win)).await.as_str() {
+            "skip" => Decision::Skip,
+            "both" => Decision::KeepBoth,
+            "replace" => Decision::Replace,
+            _ => Decision::Cancel,
+        };
+        (d, all.is_active())
+    }
+
+    fn finish(
+        self: &Rc<Self>,
+        errors: Vec<String>,
+        cancelled: bool,
+        bytes: u64,
+        files: usize,
+        elapsed: Duration,
+    ) {
+        let Some(task) = self.running.borrow_mut().take() else {
+            return;
+        };
+        let nerr = errors.len() as u32;
+        let result = if cancelled {
+            tr("Cancelled")
+        } else if nerr == 0 {
+            tr("Completed")
+        } else {
+            trn(
+                "Completed with {n} error",
+                "Completed with {n} errors",
+                nerr,
+                &[("n", nerr.to_string())],
+            )
+        };
+        let mut detail = errors.iter().take(6).cloned().collect::<Vec<_>>().join("\n");
+        if errors.len() > 6 {
+            detail.push_str("\n…");
+        }
+        self.finished.borrow_mut().push(Finished {
+            mode: task.mode,
+            dest: task.dest.clone(),
+            items: task.items.get(),
+            result: if detail.is_empty() { result.clone() } else { format!("{result}\n{detail}") },
+            failed: nerr > 0,
+        });
+
+        if !self.pending.borrow().is_empty() {
+            self.start_next();
+            self.refresh_list();
+            return;
+        }
+
+        // Close the graph with a final point at the last known speed.
+        {
+            let mut d = self.graph_data.borrow_mut();
+            if let Some(&(t, v)) = d.back() {
+                d.push_back((t + 0.2, v));
+            }
+        }
+        self.graph.queue_draw();
+        self.pause_btn.set_visible(false);
+        self.cancel_btn.set_visible(false);
+        self.close_btn.set_visible(true);
+        self.close_btn.grab_focus();
+        self.speed_lbl.set_label("");
+        self.eta_lbl.set_label("");
+        self.current_lbl.set_label("");
+        self.files_lbl.set_label("");
+        if !cancelled {
+            self.bar.set_fraction(1.0);
+        }
+        self.status.set_label(&result);
+        self.bytes_lbl.set_label(&trf(
+            "{files} files, {size} in {time} (average {speed}/s)",
+            &[
+                ("files", files.to_string()),
+                ("size", human_bytes(bytes as f64)),
+                ("time", human_time(elapsed)),
+                ("speed", human_bytes(bytes as f64 / elapsed.as_secs_f64().max(0.001))),
+            ],
+        ));
+        if !detail.is_empty() {
+            self.errors_lbl.set_label(&detail);
+            self.errors_lbl.set_visible(true);
+        }
+        self.refresh_list();
+    }
 }

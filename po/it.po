@@ -158,3 +158,153 @@ msgstr "{files} file, {size} in {time} (media {speed}/s)"
 #: src/ui.rs
 msgid "Show or hide the graph"
 msgstr "Mostra o nascondi il grafico"
+
+#: src/ui.rs
+msgid "Drag more files here to add them"
+msgstr "Trascina qui altri file per aggiungerli"
+
+#: src/ui.rs
+msgid "Copy {n} item to “{dest}”"
+msgid_plural "Copy {n} items to “{dest}”"
+msgstr[0] "Copia di {n} elemento in «{dest}»"
+msgstr[1] "Copia di {n} elementi in «{dest}»"
+
+#: src/ui.rs
+msgid "Move {n} item to “{dest}”"
+msgid_plural "Move {n} items to “{dest}”"
+msgstr[0] "Spostamento di {n} elemento in «{dest}»"
+msgstr[1] "Spostamento di {n} elementi in «{dest}»"
+
+#: src/ui.rs
+msgid "Waiting"
+msgstr "In coda"
+
+#: src/ui.rs
+msgid "Remove from queue"
+msgstr "Togli dalla coda"
+
+#: src/ui.rs
+msgid "Stop all operations?"
+msgstr "Fermare tutte le operazioni?"
+
+#: src/ui.rs
+msgid "There are queued operations. Closing the window cancels them all."
+msgstr "Ci sono operazioni in coda. Chiudendo la finestra vengono annullate tutte."
+
+#: src/ui.rs
+msgid "Keep running"
+msgstr "Continua"
+
+#: src/ui.rs
+msgid "Stop all"
+msgstr "Ferma tutto"
+
+#: src/ui.rs
+msgid "“{a}” is already part of this operation."
+msgstr "«{a}» fa già parte di questa operazione."
+
+#: src/ui.rs
+msgid "“{a}” is inside “{b}”, which this operation is already handling."
+msgstr "«{a}» si trova dentro «{b}», che questa operazione sta già trattando."
+
+#: src/ui.rs
+msgid "“{a}” contains “{b}”, which this operation is already handling."
+msgstr "«{a}» contiene «{b}», che questa operazione sta già trattando."
+
+#: src/ui.rs
+msgid "“{a}” is still being written to “{b}” by this operation: it may be incomplete."
+msgstr "Questa operazione sta ancora scrivendo «{a}» (in «{b}»): potrebbe essere incompleto."
+
+#: src/ui.rs
+msgid "Writing to “{a}” touches “{b}”, which this operation is reading."
+msgstr "Scrivere in «{a}» tocca «{b}», che questa operazione sta leggendo."
+
+#: src/ui.rs
+msgid "This operation is already writing “{a}”."
+msgstr "Questa operazione sta già scrivendo «{a}»."
+
+#: src/ui.rs
+msgid "Running operation: {op}"
+msgstr "Operazione in corso: {op}"
+
+#: src/ui.rs
+msgid "Waiting operation: {op}"
+msgstr "Operazione in coda: {op}"
+
+#: src/ui.rs
+msgid "If you queue it anyway it runs after the others: files may already have been moved, or you may get conflicts."
+msgstr "Se la accodi lo stesso partirà dopo le altre: i file potrebbero essere già stati spostati, oppure potresti avere dei conflitti."
+
+#: src/ui.rs
+msgid "This folder is already in the queue"
+msgstr "Questa cartella è già in coda"
+
+#: src/ui.rs
+msgid "Do not add"
+msgstr "Non aggiungere"
+
+#: src/ui.rs
+msgid "Queue anyway"
+msgstr "Accoda comunque"
+
+#: src/ui.rs
+msgid "Show queue"
+msgstr "Mostra la coda"
+
+#: src/ui.rs
+msgid "Queue"
+msgstr "Coda"
+
+#: src/ui.rs
+msgid "{n} operation waiting"
+msgid_plural "{n} operations waiting"
+msgstr[0] "{n} operazione in coda"
+msgstr[1] "{n} operazioni in coda"
+
+#: src/ui.rs
+msgid "Next: {op}"
+msgstr "Prossima: {op}"
+
+#: src/ui.rs
+msgid "{n} finished"
+msgid_plural "{n} finished"
+msgstr[0] "{n} terminata"
+msgstr[1] "{n} terminate"
+
+#: src/ui.rs
+msgid "{n} with errors"
+msgid_plural "{n} with errors"
+msgstr[0] "{n} con errori"
+msgstr[1] "{n} con errori"
+
+#: src/ui.rs
+msgid "Operation"
+msgstr "Operazione"
+
+#: src/ui.rs
+msgid "Items"
+msgstr "Elementi"
+
+#: src/ui.rs
+msgid "Destination"
+msgstr "Destinazione"
+
+#: src/ui.rs
+msgid "Status"
+msgstr "Stato"
+
+#: src/ui.rs
+msgid "Running"
+msgstr "In corso"
+
+#: src/ui.rs
+msgid "Move up"
+msgstr "Sposta su"
+
+#: src/ui.rs
+msgid "Move down"
+msgstr "Sposta giù"
+
+#: src/ui.rs
+msgid "the file changed while it was being copied: the original was kept"
+msgstr "il file è cambiato durante la copia: l'originale è stato conservato"
