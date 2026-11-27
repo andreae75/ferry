@@ -16,6 +16,8 @@ install-data:
 	install -Dm644 data/org.ferry.Ferry.svg $(PREFIX)/share/icons/hicolor/scalable/apps/org.ferry.Ferry.svg
 	install -d $(PREFIX)/share/applications
 	sed 's|^Exec=ferry|Exec=$(PREFIX)/bin/ferry|' data/org.ferry.Ferry.desktop > $(PREFIX)/share/applications/org.ferry.Ferry.desktop
+	# a stale icon cache would hide the new icon
+	-gtk-update-icon-cache -q -f -t $(PREFIX)/share/icons/hicolor
 
 # Adds "Copy with Ferry" / "Move with Ferry" to Nautilus > Scripts
 install-nautilus:

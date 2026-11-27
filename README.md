@@ -1,65 +1,111 @@
-# Ferry
+# <img src="data/org.ferry.Ferry.svg" width="40" alt=""> Ferry
 
-A native GNOME (GTK4 + libadwaita) window for copying and moving files, with
-what the default file manager dialog lacks: a visible progress window, speed
-and time remaining, pause / resume, and a clear conflict dialog
-("Skip / Keep both / Replace", with "Apply to all").
+A native GNOME window (Rust, GTK4, libadwaita) to copy and move files, with
+what the default file manager dialog lacks: a visible progress window with a
+speed graph, pause and resume, a real queue you can reorder, and careful
+handling of your data.
 
-> Licensed under the MIT license.
+<p align="center">
+  <img src="docs/screenshots/main.png" width="520"
+       alt="Ferry copying a folder: progress bar, speed graph, remaining time and the pause, skip, stop and queue buttons">
+</p>
+
+## Features
+
+- Progress, speed graph (collapsible), remaining time, pause and resume.
+- **One window, one queue.** Every `ferry copy` or `ferry move`, from the
+  command line, Nautilus or drag and drop, is queued and runs in order.
+- **Drag and drop** more files onto the window: Ferry asks where they go.
+- Two stop buttons: **skip** the current operation, or **stop all**.
+- Warns before queueing something that overlaps a folder already in use.
+- Asks about existing items as soon as they are queued, so the queue can then
+  run unattended.
+- English and Italian.
+
+## The queue
+
+The round list button opens the queue. The current operation is position 0.
+Right-click a waiting operation to move it up or down, or to remove it;
+right-click the current one to pause it, skip it or stop everything. An icon
+tells copies from moves.
+
+<p align="center">
+  <img src="docs/screenshots/queue.png" width="820"
+       alt="The queue window: position, operation, source, destination and status of three operations">
+</p>
+
+## Existing files and folders
+
+If the destination already has a folder with the same name, Ferry asks whether
+to **Merge** it (as Files does), keep both, skip it or cancel. Merging never
+deletes the existing folder and still asks about each file that would be
+replaced. "Apply to all" covers the whole selection.
+
+<p align="center">
+  <img src="docs/screenshots/merge.png" width="300"
+       alt="Dialog asking to merge, keep both, skip or cancel because the folder already exists">
+</p>
+
+## Data safety
+
+- **Move** deletes a source only after its copy has been flushed to disk and
+  its size checked. Within one filesystem a move is a simple rename.
+- **Replace** writes a temporary `.ferry-part-*` file next to the old one and
+  renames it over only when complete: cancelling or failing keeps the old
+  file. This needs free space for both.
+- A cancelled copy leaves no partial file. Files already completed stay at the
+  destination.
+
+Current limits:
+
+- Content is not compared after copying (verification is planned).
+- Free space is not checked in advance.
+- Folder timestamps and permissions, extended attributes and hard links are
+  not preserved.
+- The queue is not saved: closing the window drops it (Ferry asks first).
 
 ## Usage
 
     ferry copy [--to FOLDER] FILE...
     ferry move [--to FOLDER] FILE...
 
-Without `--to` a folder chooser is shown. There is one Ferry window. Every item, from the command line, Nautilus or
-drag and drop, is an operation of its own in its queue ("Apply to all" still
-covers the whole selection). Each is added to the queue: operations run one at a time, in order.
-The main window shows how many operations are in the queue; the round list
-button (**Show queue**) opens a grid. The current operation is position 0;
-right-click a waiting one to move it up or down or remove it, and the
-current one to pause it, skip it or stop everything. Under the progress bar
-there are two stop buttons: **skip** (only this one, the next starts) and
-**stop all** (this one and the whole queue). An icon
-tells copies from moves. If a new operation touches a
-folder, or a subfolder, already used by a running or waiting one, Ferry
-explains the overlap and asks before queueing it.
+Without `--to` a folder chooser is shown.
 
-Drag more files onto the window to copy or move them too (same operation as
-the current one): Ferry asks for the destination and queues them as a new
-operation.
+## Install
+
+Requirements: GTK 4.10 or later, libadwaita 1.6 or later, and Rust 1.92 or
+later (use [rustup](https://rustup.rs) if your distribution ships an older
+one).
+
+On Ubuntu / Debian:
+
+    sudo apt install libgtk-4-dev libadwaita-1-dev gettext pkg-config build-essential
+    git clone https://github.com/andreae75/ferry
+    cd ferry
+    make install            # installs into ~/.local
 
 ### Nautilus integration
 
-    make install install-nautilus
+    make install-nautilus
 
-Then right click on files > **Scripts** > *Copy with Ferry* / *Move with Ferry*.
+Then right-click files > **Scripts** > *Copy with Ferry* / *Move with Ferry*.
 Nautilus does not allow replacing its built-in copy, so Ctrl+C / Ctrl+V keep
 working the normal way.
 
-## Data safety
-
-- **Move** deletes a source only after the copy has been flushed to disk and
-  its size checked.
-- **Replace** writes a temporary `.ferry-part-*` file next to the old one and
-  renames it over only when complete. This needs free space for both.
-
-If the destination already has a folder with the same name, Ferry asks,
-as soon as the operation is queued, whether to **Merge** (as Files does), keep both, or skip it. Merging never
-deletes the existing folder.
-
-## Build
-
-Ubuntu / Debian:
-
-    sudo apt install rustc cargo libgtk-4-dev libadwaita-1-dev gettext pkg-config
-    make install          # installs into ~/.local
+`make uninstall` removes the program.
 
 ## Translations
 
-English (source) and Italian. To add a language copy `po/ferry.pot` to
-`po/<lang>.po`, translate it, and run `make install`.
+The source strings are English; Italian is included. To add a language copy
+`po/ferry.pot` to `po/<lang>.po`, translate it and run `make install`.
+
+## Development
+
+    cargo test
+
+Ferry was written with the help of [Claude Code](https://claude.com/claude-code).
+It is young software: keep a backup of anything you cannot lose.
 
 ## License
 
-MIT, see `LICENSE`.
+[MIT](LICENSE)
