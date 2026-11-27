@@ -303,10 +303,6 @@ msgid "Source"
 msgstr ""
 
 #: src/ui.rs
-msgid "Stop"
-msgstr ""
-
-#: src/ui.rs
 msgid "Right-click an operation for its actions"
 msgstr ""
 
@@ -324,4 +320,12 @@ msgstr ""
 
 #: src/ui.rs
 msgid "Move “{name}” to “{dest}”"
+msgstr ""
+
+#: src/ui.rs
+msgid "Stop this one, go to the next"
+msgstr ""
+
+#: src/ui.rs
+msgid "The current operation and the queued ones are cancelled."
 msgstr ""

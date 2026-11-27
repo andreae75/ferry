@@ -246,7 +246,10 @@ pub struct Window {
     files_lbl: gtk::Label,
     errors_lbl: gtk::Label,
     pause_btn: gtk::Button,
+    /// Stops everything: the current operation and the queued ones.
     cancel_btn: gtk::Button,
+    /// Stops only the current operation; the next one starts.
+    next_btn: gtk::Button,
     close_btn: gtk::Button,
     graph: gtk::DrawingArea,
     graph_data: Rc<RefCell<VecDeque<(f64, f64)>>>,
@@ -320,7 +323,8 @@ impl Window {
         row2.append(&files_lbl);
 
         let pause_btn = icon_button("media-playback-pause-symbolic", "⏸", &tr("Pause"));
-        let cancel_btn = icon_button("media-playback-stop-symbolic", "⏹", &tr("Cancel"));
+        let next_btn = icon_button("media-skip-forward-symbolic", "⏭", &tr("Stop this one, go to the next"));
+        let cancel_btn = icon_button("media-playback-stop-symbolic", "⏹", &tr("Stop all"));
         let graph_data: Rc<RefCell<VecDeque<(f64, f64)>>> = Rc::new(RefCell::new(VecDeque::new()));
         let graph = make_graph(graph_data.clone());
 
@@ -370,6 +374,7 @@ impl Window {
         btns.set_halign(gtk::Align::Center);
         btns.set_margin_top(8);
         btns.append(&pause_btn);
+        btns.append(&next_btn);
         btns.append(&cancel_btn);
         btns.append(&close_btn);
 
@@ -429,6 +434,7 @@ impl Window {
             errors_lbl,
             pause_btn,
             cancel_btn,
+            next_btn,
             close_btn,
             graph,
             graph_data,
@@ -469,10 +475,9 @@ impl Window {
             glib::Propagation::Proceed
         });
         let this = self.clone();
-        self.cancel_btn.connect_clicked(move |b| {
-            this.ctl.borrow().cancel();
-            b.set_sensitive(false);
-        });
+        self.cancel_btn.connect_clicked(move |_| this.stop_all());
+        let this = self.clone();
+        self.next_btn.connect_clicked(move |_| this.stop_current());
         let this = self.clone();
         self.pause_btn.connect_clicked(move |_| {
             this.set_paused(!this.paused.get());
@@ -494,6 +499,40 @@ impl Window {
             !sources.is_empty() && this.add_dropped(sources)
         });
         self.win.add_controller(drop_target);
+    }
+
+    /// Cancels the running operation only: the next in the queue then starts.
+    fn stop_current(&self) {
+        self.ctl.borrow().cancel();
+        self.next_btn.set_sensitive(false);
+        self.cancel_btn.set_sensitive(false);
+    }
+
+    /// Cancels the running operation and empties the queue, asking first if
+    /// something is waiting.
+    fn stop_all(self: &Rc<Self>) {
+        if self.pending.borrow().is_empty() {
+            self.stop_current();
+            return;
+        }
+        let dlg = adw::AlertDialog::new(
+            Some(&tr("Stop all operations?")),
+            Some(&tr("The current operation and the queued ones are cancelled.")),
+        );
+        dlg.add_responses(&[("keep", &tr("Keep running")), ("stop", &tr("Stop all"))]);
+        dlg.set_response_appearance("stop", adw::ResponseAppearance::Destructive);
+        dlg.set_default_response(Some("keep"));
+        dlg.set_close_response("keep");
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            if dlg.choose_future(Some(&this.win)).await == "stop" {
+                this.pending.borrow_mut().clear();
+                if this.running.borrow().is_some() {
+                    this.stop_current();
+                }
+                this.refresh_list();
+            }
+        });
     }
 
     fn confirm_close(self: &Rc<Self>) {
@@ -718,6 +757,8 @@ impl Window {
                 &[("n", failed.to_string())],
             ));
         }
+        // Nothing to go on to when nothing is waiting.
+        self.next_btn.set_sensitive(self.running.borrow().is_some() && waiting > 0);
         self.summary_lbl.set_label(&lines.join("\n"));
         self.summary.set_visible(!lines.is_empty());
         drop((pending, finished));
@@ -879,16 +920,15 @@ impl Window {
 
     fn open_current_menu(self: &Rc<Self>, at: &gtk::Widget, x: f64, y: f64) {
         let pause = if self.paused.get() { tr("Resume") } else { tr("Pause") };
-        let (a, b) = (self.clone(), self.clone());
+        let (a, b, c) = (self.clone(), self.clone(), self.clone());
+        let waiting = !self.pending.borrow().is_empty();
         self.popup_menu(at, x, y, vec![
             (pause, true, Box::new(move || {
                 a.set_paused(!a.paused.get());
                 a.refresh_list();
             })),
-            (tr("Stop"), true, Box::new(move || {
-                b.ctl.borrow().cancel();
-                b.cancel_btn.set_sensitive(false);
-            })),
+            (tr("Stop this one, go to the next"), waiting, Box::new(move || b.stop_current())),
+            (tr("Stop all"), true, Box::new(move || c.stop_all())),
         ]);
     }
 
@@ -977,6 +1017,7 @@ impl Window {
         self.pause_btn.set_visible(true);
         self.cancel_btn.set_visible(true);
         self.cancel_btn.set_sensitive(true);
+        self.next_btn.set_visible(true);
 
         // Sample the speed twice a second so pauses show up as a flat line.
         let this = self.clone();
@@ -1167,6 +1208,7 @@ impl Window {
         self.graph.queue_draw();
         self.pause_btn.set_visible(false);
         self.cancel_btn.set_visible(false);
+        self.next_btn.set_visible(false);
         self.close_btn.set_visible(true);
         self.close_btn.grab_focus();
         self.speed_lbl.set_label("");

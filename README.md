@@ -18,7 +18,9 @@ covers the whole selection). Each is added to the queue: operations run one at a
 The main window shows how many operations are in the queue; the round list
 button (**Show queue**) opens a grid. The current operation is position 0;
 right-click a waiting one to move it up or down or remove it, and the
-current one to pause or stop it. An icon
+current one to pause it, skip it or stop everything. Under the progress bar
+there are two stop buttons: **skip** (only this one, the next starts) and
+**stop all** (this one and the whole queue). An icon
 tells copies from moves. If a new operation touches a
 folder, or a subfolder, already used by a running or waiting one, Ferry
 explains the overlap and asks before queueing it.
