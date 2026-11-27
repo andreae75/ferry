@@ -325,3 +325,15 @@ msgstr ""
 #: src/ui.rs
 msgid "Merge"
 msgstr ""
+
+#: src/ui.rs
+msgid "Source"
+msgstr ""
+
+#: src/ui.rs
+msgid "Stop"
+msgstr ""
+
+#: src/ui.rs
+msgid "Right-click an operation for its actions"
+msgstr ""

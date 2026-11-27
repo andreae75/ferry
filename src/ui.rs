@@ -75,6 +75,17 @@ fn icon_button(icon: &str, glyph: &str, tip: &str) -> gtk::Button {
     b
 }
 
+fn on_right_click(widget: &gtk::Widget, open: impl Fn(&gtk::Widget, f64, f64) + 'static) {
+    let click = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
+    click.connect_pressed(move |g, _, x, y| {
+        if let Some(w) = g.widget() {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            open(&w, x, y);
+        }
+    });
+    widget.add_controller(click);
+}
+
 const GRAPH_SECS: f64 = 60.0;
 
 /// Speed graph: (seconds since start, bytes/s) samples.
@@ -132,6 +143,13 @@ fn make_graph(data: Rc<RefCell<VecDeque<(f64, f64)>>>) -> gtk::DrawingArea {
     area
 }
 
+/// "Apply to all" answers, shared by the operations of one selection.
+#[derive(Default)]
+struct Answers {
+    file: Cell<Option<Decision>>,
+    folder: Cell<Option<Decision>>,
+}
+
 /// A copy or move, running or waiting in the queue.
 struct Task {
     mode: Mode,
@@ -141,15 +159,16 @@ struct Task {
     items: Cell<u32>,
     /// What it touches, to warn about overlapping operations.
     paths: RefCell<Vec<Item>>,
+    answers: Rc<Answers>,
 }
 
 impl Task {
-    fn new(mode: Mode, dest: PathBuf, sources: Vec<PathBuf>) -> Rc<Self> {
+    fn new(mode: Mode, dest: PathBuf, sources: Vec<PathBuf>, answers: Rc<Answers>) -> Rc<Self> {
         let queue = Queue::new();
         let items = Cell::new(sources.len() as u32);
         let paths = RefCell::new(clash::items(&sources, &dest));
         queue.add(sources);
-        Rc::new(Self { mode, dest, sources: queue, items, paths })
+        Rc::new(Self { mode, dest, sources: queue, items, paths, answers })
     }
 
     fn dest_name(&self) -> String {
@@ -157,6 +176,10 @@ impl Task {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| self.dest.display().to_string())
+    }
+
+    fn source_paths(&self) -> Vec<PathBuf> {
+        self.paths.borrow().iter().map(|i| i.src.clone()).collect()
     }
 
     /// Title while running.
@@ -181,9 +204,9 @@ impl Task {
 }
 
 struct Finished {
+    sources: Vec<PathBuf>,
     mode: Mode,
     dest: PathBuf,
-    items: u32,
     result: String,
     failed: bool,
 }
@@ -501,10 +524,8 @@ impl Window {
                     }
                 },
             };
-            let new = clash::items(&p.sources, &dest);
-            if this.confirm_overlap(&new).await && !this.closed.get() {
-                this.enqueue(Task::new(p.mode, dest, p.sources));
-            } else if this.running.borrow().is_none() && this.finished.borrow().is_empty() {
+            this.enqueue_each(p.mode, &dest, p.sources).await;
+            if this.running.borrow().is_none() && this.finished.borrow().is_empty() {
                 this.win.close();
             }
         });
@@ -587,36 +608,22 @@ impl Window {
             let Some(dest) = this.choose_folder(mode, Some(&previous)).await else {
                 return;
             };
-            let new = clash::items(&sources, &dest);
-            if !this.confirm_overlap(&new).await || this.closed.get() {
-                return;
-            }
-            // Join the running task if it is still the same kind of operation.
-            let running = this.running.borrow().clone();
-            if let Some(t) = running.filter(|t| t.mode == mode && t.dest == dest) {
-                // The engine processes an identical source only once.
-                let fresh: Vec<Item> = new
-                    .iter()
-                    .filter(|n| !t.paths.borrow().iter().any(|q| q.src == n.src))
-                    .cloned()
-                    .collect();
-                if fresh.is_empty() {
-                    return;
-                }
-                if t.sources.add(sources.clone()) {
-                    t.items.set(t.items.get() + fresh.len() as u32);
-                    t.paths.borrow_mut().extend(fresh);
-                    if !this.paused.get() {
-                        this.status.set_label(&t.running_title());
-                    }
-                    this.refresh_list();
-                    return;
-                }
-                // The engine just ended: queue a new task like it.
-            }
-            this.enqueue(Task::new(mode, dest, sources));
+            // Every drop is an operation of its own, even to the same folder.
+            this.enqueue_each(mode, &dest, sources).await;
         });
         true
+    }
+
+    /// One operation per selected item, never grouped.
+    async fn enqueue_each(self: &Rc<Self>, mode: Mode, dest: &Path, sources: Vec<PathBuf>) {
+        let answers = Rc::new(Answers::default());
+        for source in sources {
+            let one = vec![source];
+            let new = clash::items(&one, dest);
+            if self.confirm_overlap(&new).await && !self.closed.get() {
+                self.enqueue(Task::new(mode, dest.to_path_buf(), one, answers.clone()));
+            }
+        }
     }
 
     fn enqueue(self: &Rc<Self>, task: Rc<Task>) {
@@ -681,7 +688,7 @@ impl Window {
             .build();
         let scroll = gtk::ScrolledWindow::builder().child(&grid).vexpand(true).build();
         let tip = gtk::Label::builder()
-            .label(tr("Right-click a waiting operation to move or remove it"))
+            .label(tr("Right-click an operation for its actions"))
             .wrap(true)
             .margin_bottom(10)
             .css_classes(["dim-label", "caption"])
@@ -692,7 +699,7 @@ impl Window {
         tv.set_content(Some(&scroll));
         let w = adw::Window::builder()
             .title(tr("Queue"))
-            .default_width(760)
+            .default_width(1000)
             .default_height(360)
             .transient_for(&self.win)
             .destroy_with_parent(true)
@@ -727,13 +734,13 @@ impl Window {
             }
             l
         };
-        let headers = ["#", "Operation", "Items", "Destination", "Status"];
+        let headers = ["#", "Operation", "Items", "Source", "Destination", "Status"];
         for (col, h) in headers.iter().enumerate() {
             let text = if col == 0 { h.to_string() } else { tr(h) };
             grid.attach(&label(&text, Some("heading")), col as i32, 0, 1, 1);
         }
         let mut row = 0;
-        let mut add_row = |position: String, marker: Option<&str>, mode: Mode, items: u32, dest: &Path, state: &str| {
+        let mut add_row = |position: String, marker: Option<&str>, mode: Mode, sources: &[PathBuf], dest: &Path, state: &str| {
             row += 1;
             // A different icon (and colour) tells copies from moves at a glance.
             let (operation, icon, class) = match mode {
@@ -750,27 +757,41 @@ impl Window {
             dest_lbl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
             dest_lbl.set_hexpand(true);
             dest_lbl.set_tooltip_text(Some(&path));
+            // The first source, "+N" for the others; the tooltip lists them all.
+            let mut from = sources.first().map(|p| p.display().to_string()).unwrap_or_default();
+            if sources.len() > 1 {
+                from.push_str(&format!("  +{}", sources.len() - 1));
+            }
+            let all: Vec<String> = sources.iter().map(|p| p.display().to_string()).collect();
+            let src_lbl = label(&from, None);
+            src_lbl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            src_lbl.set_hexpand(true);
+            src_lbl.set_tooltip_text(Some(&all.join("\n")));
+            let items_lbl = label(&sources.len().to_string(), Some("numeric"));
             let state_lbl = label(state.lines().next().unwrap_or_default(), None);
             state_lbl.set_tooltip_text(Some(state));
             let place = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             place.append(&label(&position, Some("numeric")));
             if let Some(marker) = marker {
                 let image = gtk::Image::from_icon_name(marker);
-                image.add_css_class("accent");
+                // The current one stands out, waiting ones are quiet.
+                image.add_css_class(if position == "0" { "accent" } else { "dim-label" });
                 place.append(&image);
             }
             grid.attach(&place, 0, row, 1, 1);
             grid.attach(&kind, 1, row, 1, 1);
-            grid.attach(&label(&items.to_string(), Some("numeric")), 2, row, 1, 1);
-            grid.attach(&dest_lbl, 3, row, 1, 1);
-            grid.attach(&state_lbl, 4, row, 1, 1);
+            grid.attach(&items_lbl, 2, row, 1, 1);
+            grid.attach(&src_lbl, 3, row, 1, 1);
+            grid.attach(&dest_lbl, 4, row, 1, 1);
+            grid.attach(&state_lbl, 5, row, 1, 1);
             if state.contains('\n') {
                 state_lbl.add_css_class("error");
             }
-            let cells: [gtk::Widget; 5] = [
+            let cells: [gtk::Widget; 6] = [
                 place.upcast(),
                 kind.upcast(),
-                grid.child_at(2, row).expect("items cell"),
+                items_lbl.upcast(),
+                src_lbl.upcast(),
                 dest_lbl.upcast(),
                 state_lbl.upcast(),
             ];
@@ -778,7 +799,7 @@ impl Window {
         };
 
         for f in self.finished.borrow().iter() {
-            add_row("✓".into(), None, f.mode, f.items, &f.dest, &f.result);
+            add_row("✓".into(), None, f.mode, &f.sources, &f.dest, &f.result);
         }
         // Position 0 is the current operation, marked like a player.
         if let Some(t) = self.running.borrow().as_ref() {
@@ -787,54 +808,77 @@ impl Window {
             } else {
                 (tr("Running"), "media-playback-start-symbolic")
             };
-            add_row("0".into(), Some(icon), t.mode, t.items.get(), &t.dest, &state);
+            let cells = add_row("0".into(), Some(icon), t.mode, &t.source_paths(), &t.dest, &state);
+            // Right click on the current one: pause / resume or stop.
+            for cell in cells {
+                let this = self.clone();
+                on_right_click(&cell, move |at, x, y| this.open_current_menu(at, x, y));
+            }
         }
         let pending = self.pending.borrow();
         for (i, t) in pending.iter().enumerate() {
-            let cells = add_row((i + 1).to_string(), None, t.mode, t.items.get(), &t.dest, &tr("Waiting"));
+            let cells = add_row(
+                (i + 1).to_string(),
+                Some("media-playback-pause-symbolic"),
+                t.mode,
+                &t.source_paths(),
+                &t.dest,
+                &tr("Waiting"),
+            );
             let (first, last) = (i == 0, i + 1 == pending.len());
             // Right click anywhere on a waiting row.
             for cell in cells {
-                let click = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
                 let (this, t) = (self.clone(), t.clone());
-                click.connect_pressed(move |g, _, x, y| {
-                    if let Some(w) = g.widget() {
-                        g.set_state(gtk::EventSequenceState::Claimed);
-                        this.open_menu(&w, x, y, &t, first, last);
-                    }
-                });
-                cell.add_controller(click);
+                on_right_click(&cell, move |at, x, y| this.open_menu(at, x, y, &t, first, last));
             }
         }
     }
 
+    fn open_current_menu(self: &Rc<Self>, at: &gtk::Widget, x: f64, y: f64) {
+        let pause = if self.paused.get() { tr("Resume") } else { tr("Pause") };
+        let (a, b) = (self.clone(), self.clone());
+        self.popup_menu(at, x, y, vec![
+            (pause, true, Box::new(move || {
+                a.set_paused(!a.paused.get());
+                a.refresh_list();
+            })),
+            (tr("Stop"), true, Box::new(move || {
+                b.ctl.borrow().cancel();
+                b.cancel_btn.set_sensitive(false);
+            })),
+        ]);
+    }
+
     fn open_menu(self: &Rc<Self>, at: &gtk::Widget, x: f64, y: f64, task: &Rc<Task>, first: bool, last: bool) {
+        let (a, b, c) = (self.clone(), self.clone(), self.clone());
+        let (ta, tb, tc) = (task.clone(), task.clone(), task.clone());
+        self.popup_menu(at, x, y, vec![
+            (tr("Move up"), !first, Box::new(move || a.move_task(&ta, -1))),
+            (tr("Move down"), !last, Box::new(move || b.move_task(&tb, 1))),
+            (tr("Remove from queue"), true, Box::new(move || {
+                c.pending.borrow_mut().retain(|x| !Rc::ptr_eq(x, &tc));
+                c.refresh_list();
+            })),
+        ]);
+    }
+
+    /// Context menu at (x, y) of `at`: (label, enabled, action).
+    fn popup_menu(&self, at: &gtk::Widget, x: f64, y: f64, items: Vec<(String, bool, Box<dyn Fn()>)>) {
         self.close_menu();
         let menu = gtk::Popover::builder().has_arrow(false).halign(gtk::Align::Start).build();
         menu.add_css_class("menu");
         let entries = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        // None = remove, otherwise how far to move.
-        for (text, action, enabled) in [
-            (tr("Move up"), Some(-1isize), !first),
-            (tr("Move down"), Some(1), !last),
-            (tr("Remove from queue"), None, true),
-        ] {
+        for (text, enabled, action) in items {
             let b = gtk::Button::builder()
                 .child(&gtk::Label::builder().label(text).xalign(0.0).build())
                 .css_classes(["flat"])
                 .sensitive(enabled)
                 .build();
-            let (this, task) = (self.clone(), task.clone());
+            let action: Rc<dyn Fn()> = Rc::from(action);
             b.connect_clicked(move |_| {
-                let (this, task) = (this.clone(), task.clone());
+                let action = action.clone();
                 // After the click has been handled: the menu goes away with the rows.
-                glib::idle_add_local_once(move || match action {
-                    Some(delta) => this.move_task(&task, delta),
-                    None => {
-                        this.pending.borrow_mut().retain(|x| !Rc::ptr_eq(x, &task));
-                        this.refresh_list();
-                    }
-                });
+                glib::idle_add_local_once(move || action());
             });
             entries.append(&b);
         }
@@ -924,6 +968,7 @@ impl Window {
         std::thread::spawn(move || engine::run(job, ctl, tx));
 
         let this = self.clone();
+        let answers = task.answers.clone();
         // Keeps the process alive until partial files have been cleaned up.
         let hold = self.app.hold();
         glib::spawn_future_local(async move {
@@ -934,7 +979,15 @@ impl Window {
                     Msg::Progress(pr) => this.show_progress(pr),
                     Msg::Conflict { name, folder, reply } => {
                         if !this.closed.get() {
-                            let _ = reply.send(this.ask_conflict(name, folder).await);
+                            let kept = if folder { &answers.folder } else { &answers.file };
+                            let answer = match kept.get() {
+                                Some(d) => (d, true),
+                                None => this.ask_conflict(name, folder).await,
+                            };
+                            if answer.1 && answer.0 != Decision::Cancel {
+                                kept.set(Some(answer.0));
+                            }
+                            let _ = reply.send(answer);
                         }
                     }
                     Msg::Finished { errors, cancelled, bytes, files, elapsed } => {
@@ -1039,9 +1092,9 @@ impl Window {
             detail.push_str("\n…");
         }
         self.finished.borrow_mut().push(Finished {
+            sources: task.source_paths(),
             mode: task.mode,
             dest: task.dest.clone(),
-            items: task.items.get(),
             result: if detail.is_empty() { result.clone() } else { format!("{result}\n{detail}") },
             failed: nerr > 0,
         });

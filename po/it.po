@@ -324,3 +324,15 @@ msgstr "Nella destinazione esiste già una cartella «{name}». Unendole il cont
 #: src/ui.rs
 msgid "Merge"
 msgstr "Unisci"
+
+#: src/ui.rs
+msgid "Source"
+msgstr "Origine"
+
+#: src/ui.rs
+msgid "Stop"
+msgstr "Ferma"
+
+#: src/ui.rs
+msgid "Right-click an operation for its actions"
+msgstr "Tasto destro su un'operazione per le azioni"

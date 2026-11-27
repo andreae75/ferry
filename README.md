@@ -12,18 +12,20 @@ and time remaining, pause / resume, and a clear conflict dialog
     ferry copy [--to FOLDER] FILE...
     ferry move [--to FOLDER] FILE...
 
-Without `--to` a folder chooser is shown. There is one Ferry window. Each new call, from the command line or from
-Nautilus, is added to its queue: operations run one at a time, in order.
+Without `--to` a folder chooser is shown. There is one Ferry window. Every item, from the command line, Nautilus or
+drag and drop, is an operation of its own in its queue ("Apply to all" still
+covers the whole selection). Each is added to the queue: operations run one at a time, in order.
 The main window shows how many operations are in the queue; the round list
 button (**Show queue**) opens a grid. The current operation is position 0;
-right-click a waiting one to move it up or down, or to remove it. An icon
+right-click a waiting one to move it up or down or remove it, and the
+current one to pause or stop it. An icon
 tells copies from moves. If a new operation touches a
 folder, or a subfolder, already used by a running or waiting one, Ferry
 explains the overlap and asks before queueing it.
 
 Drag more files onto the window to copy or move them too (same operation as
-the current one): Ferry asks for the destination. If it is the current one
-they join the running operation, otherwise they are queued.
+the current one): Ferry asks for the destination and queues them as a new
+operation.
 
 ### Nautilus integration
 
