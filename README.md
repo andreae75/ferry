@@ -42,8 +42,8 @@ working the normal way.
 - **Replace** writes a temporary `.ferry-part-*` file next to the old one and
   renames it over only when complete. This needs free space for both.
 
-If the destination already has a folder with the same name, Ferry asks
-whether to **Merge** (as Files does), keep both, or skip it. Merging never
+If the destination already has a folder with the same name, Ferry asks,
+as soon as the operation is queued, whether to **Merge** (as Files does), keep both, or skip it. Merging never
 deletes the existing folder.
 
 ## Build

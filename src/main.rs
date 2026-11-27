@@ -71,6 +71,7 @@ fn main() -> std::process::ExitCode {
             return gtk::glib::ExitCode::from(2);
         };
         let mut window = window.borrow_mut();
+        gtk::Window::set_default_icon_name(APP_ID);
         if window.as_ref().is_none_or(|w| w.is_closed()) {
             *window = Some(ui::Window::new(app));
         }

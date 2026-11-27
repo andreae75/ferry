@@ -86,6 +86,20 @@ fn on_right_click(widget: &gtk::Widget, open: impl Fn(&gtk::Widget, f64, f64) + 
     widget.add_controller(click);
 }
 
+/// If `dest` already holds an item like `source`: (is a folder, its name).
+/// Mismatched kinds and copies onto itself are left to the engine.
+fn existing(source: &Path, dest: &Path) -> Option<(bool, String)> {
+    let name = source.file_name()?;
+    let target = dest.join(name);
+    let folder = std::fs::symlink_metadata(source).ok()?.is_dir();
+    std::fs::symlink_metadata(&target).ok()?;
+    let itself = matches!(
+        (std::fs::canonicalize(source), std::fs::canonicalize(&target)),
+        (Ok(a), Ok(b)) if a == b
+    );
+    (!itself && folder == target.is_dir()).then(|| (folder, name.to_string_lossy().into_owned()))
+}
+
 const GRAPH_SECS: f64 = 60.0;
 
 /// Speed graph: (seconds since start, bytes/s) samples.
@@ -160,6 +174,9 @@ struct Task {
     /// What it touches, to warn about overlapping operations.
     paths: RefCell<Vec<Item>>,
     answers: Rc<Answers>,
+    /// Answer given while queueing, for the item that already existed then:
+    /// (is a folder, decision).
+    preset: Cell<Option<(bool, Decision)>>,
 }
 
 impl Task {
@@ -168,7 +185,7 @@ impl Task {
         let items = Cell::new(sources.len() as u32);
         let paths = RefCell::new(clash::items(&sources, &dest));
         queue.add(sources);
-        Rc::new(Self { mode, dest, sources: queue, items, paths, answers })
+        Rc::new(Self { mode, dest, sources: queue, items, paths, answers, preset: Cell::new(None) })
     }
 
     fn dest_name(&self) -> String {
@@ -618,10 +635,35 @@ impl Window {
     async fn enqueue_each(self: &Rc<Self>, mode: Mode, dest: &Path, sources: Vec<PathBuf>) {
         let answers = Rc::new(Answers::default());
         for source in sources {
-            let one = vec![source];
+            let one = vec![source.clone()];
             let new = clash::items(&one, dest);
-            if self.confirm_overlap(&new).await && !self.closed.get() {
-                self.enqueue(Task::new(mode, dest.to_path_buf(), one, answers.clone()));
+            if !self.confirm_overlap(&new).await || self.closed.get() {
+                continue;
+            }
+            // Ask about an existing item now, not when its turn comes, so the
+            // queue can then run unattended.
+            let mut preset = None;
+            if let Some((folder, name)) = existing(&source, dest) {
+                let kept = if folder { &answers.folder } else { &answers.file };
+                let (d, all) = match kept.get() {
+                    Some(d) => (d, true),
+                    None => self.ask_conflict(name, folder).await,
+                };
+                if d == Decision::Cancel {
+                    break;
+                }
+                if all {
+                    kept.set(Some(d));
+                }
+                if d == Decision::Skip {
+                    continue;
+                }
+                preset = Some((folder, d));
+            }
+            if !self.closed.get() {
+                let task = Task::new(mode, dest.to_path_buf(), one, answers.clone());
+                task.preset.set(preset);
+                self.enqueue(task);
             }
         }
     }
@@ -969,6 +1011,7 @@ impl Window {
 
         let this = self.clone();
         let answers = task.answers.clone();
+        let task_preset = task.clone();
         // Keeps the process alive until partial files have been cleaned up.
         let hold = self.app.hold();
         glib::spawn_future_local(async move {
@@ -980,11 +1023,19 @@ impl Window {
                     Msg::Conflict { name, folder, reply } => {
                         if !this.closed.get() {
                             let kept = if folder { &answers.folder } else { &answers.file };
-                            let answer = match kept.get() {
-                                Some(d) => (d, true),
-                                None => this.ask_conflict(name, folder).await,
+                            // The first conflict of that kind is the item asked about
+                            // while queueing.
+                            let preset = task_preset.preset.get().filter(|p| p.0 == folder);
+                            let answer = if let Some((_, d)) = preset {
+                                task_preset.preset.set(None);
+                                (d, false)
+                            } else {
+                                match kept.get() {
+                                    Some(d) => (d, true),
+                                    None => this.ask_conflict(name, folder).await,
+                                }
                             };
-                            if answer.1 && answer.0 != Decision::Cancel {
+                            if preset.is_none() && answer.1 && answer.0 != Decision::Cancel {
                                 kept.set(Some(answer.0));
                             }
                             let _ = reply.send(answer);

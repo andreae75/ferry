@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Lets the desktop give Ferry windows their icon. Not listed among the apps:
+# ferry needs files on its command line.
+Type=Application
+Name=Ferry
+Comment=Copy and move files with a queue
+Comment[it]=Copia e sposta file con una coda
+Exec=ferry copy %F
+Icon=org.ferry.Ferry
+StartupWMClass=org.ferry.Ferry
+NoDisplay=true
+Categories=Utility;FileTools;

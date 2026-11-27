@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Ferry: a boat inside a cog. Original drawing, MIT like the program. -->
+  <defs>
+    <linearGradient id="rust" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f07a3c"/>
+      <stop offset="1" stop-color="#a63d12"/>
+    </linearGradient>
+    <clipPath id="porthole"><circle cx="64" cy="64" r="43"/></clipPath>
+  </defs>
+  <path d="M 57.91 10.34 L 60.50 2.10 L 67.50 2.10 L 70.09 10.34 L 74.78 11.09 L 79.80 4.05 L 86.46 6.21 L 86.38 14.85 L 90.61 17.01 L 97.55 11.86 L 103.22 15.98 L 100.47 24.17 L 103.83 27.53 L 112.02 24.78 L 116.14 30.45 L 110.99 37.39 L 113.15 41.62 L 121.79 41.54 L 123.95 48.20 L 116.91 53.22 L 117.66 57.91 L 125.90 60.50 L 125.90 67.50 L 117.66 70.09 L 116.91 74.78 L 123.95 79.80 L 121.79 86.46 L 113.15 86.38 L 110.99 90.61 L 116.14 97.55 L 112.02 103.22 L 103.83 100.47 L 100.47 103.83 L 103.22 112.02 L 97.55 116.14 L 90.61 110.99 L 86.38 113.15 L 86.46 121.79 L 79.80 123.95 L 74.78 116.91 L 70.09 117.66 L 67.50 125.90 L 60.50 125.90 L 57.91 117.66 L 53.22 116.91 L 48.20 123.95 L 41.54 121.79 L 41.62 113.15 L 37.39 110.99 L 30.45 116.14 L 24.78 112.02 L 27.53 103.83 L 24.17 100.47 L 15.98 103.22 L 11.86 97.55 L 17.01 90.61 L 14.85 86.38 L 6.21 86.46 L 4.05 79.80 L 11.09 74.78 L 10.34 70.09 L 2.10 67.50 L 2.10 60.50 L 10.34 57.91 L 11.09 53.22 L 4.05 48.20 L 6.21 41.54 L 14.85 41.62 L 17.01 37.39 L 11.86 30.45 L 15.98 24.78 L 24.17 27.53 L 27.53 24.17 L 24.78 15.98 L 30.45 11.86 L 37.39 17.01 L 41.62 14.85 L 41.54 6.21 L 48.20 4.05 L 53.22 11.09 Z" fill="url(#rust)" stroke="#6e2608" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="64" cy="64" r="43" fill="#2b2320"/>
+  <g clip-path="url(#porthole)">
+    <!-- funnel, bridge and hull -->
+    <path d="M70 33 h12 v17 h-12 z" fill="#f07a3c"/>
+    <path d="M70 33 h12 v5 h-12 z" fill="#f6f1ec"/>
+    <path d="M44 49 h42 v17 h-42 z" fill="#f6f1ec"/>
+    <g fill="#2b2320">
+      <rect x="49" y="54" width="7" height="7" rx="1.5"/>
+      <rect x="61" y="54" width="7" height="7" rx="1.5"/>
+      <rect x="73" y="54" width="7" height="7" rx="1.5"/>
+    </g>
+    <path d="M28 66 h72 l-12 21 h-47 z" fill="#f6f1ec"/>
+    <path d="M32 73 h64 l-3.5 6 h-57 z" fill="#d95b22"/>
+    <!-- waves -->
+    <path d="M18 90 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 V128 H18 z" fill="#3d8bd4"/>
+    <path d="M14 99 q8 -6 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 V128 H14 z" fill="#2668a8"/>
+  </g>
+  <circle cx="64" cy="64" r="43" fill="none" stroke="#6e2608" stroke-width="2.5"/>
+</svg>
