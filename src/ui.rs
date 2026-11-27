@@ -332,12 +332,13 @@ impl Window {
             .css_classes(["dim-label"])
             .build();
         let queue_btn = icon_button("view-list-symbolic", "☰", &tr("Show queue"));
-        queue_btn.set_valign(gtk::Align::Center);
         let summary = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         summary.set_margin_top(6);
         summary.set_visible(false);
         summary.append(&summary_lbl);
-        summary.append(&queue_btn);
+
+        // Always there, next to pause and stop.
+        btns.append(&queue_btn);
 
         let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
         body.set_margin_top(18);
@@ -623,13 +624,16 @@ impl Window {
         let waiting = pending.len() as u32;
         let failed = finished.iter().filter(|f| f.failed).count() as u32;
         let mut lines = Vec::new();
-        if let Some(next) = pending.front() {
+        // The count is always shown while working, zero included.
+        if waiting > 0 || self.running.borrow().is_some() {
             lines.push(trn(
                 "{n} operation waiting",
                 "{n} operations waiting",
                 waiting,
                 &[("n", waiting.to_string())],
             ));
+        }
+        if let Some(next) = pending.front() {
             lines.push(trf("Next: {op}", &[("op", next.list_title())]));
         }
         // With a single task the main area already says everything.
