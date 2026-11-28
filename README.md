@@ -91,8 +91,9 @@ On Ubuntu / Debian:
 
 A native front end built with
 [windows-reactor](https://github.com/microsoft/windows-rs/tree/master/crates/libs/reactor),
-which is itself a preview. It shares the copy engine with the GNOME version and
-**has not been tried on real data yet**.
+which is itself a preview. It shares the copy engine with the GNOME version. It
+builds and runs on Windows but has had **only brief testing**: try it on files
+you can afford to lose.
 
 Requirements: Rust 1.95 or later with the MSVC toolchain, and the Visual Studio
 Build Tools with "Desktop development with C++".
