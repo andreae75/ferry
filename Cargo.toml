@@ -1,6 +1,6 @@
 [package]
 name = "ferry"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 description = "A native GNOME file copy/move window with queue, pause, speed and conflict handling"
 license = "MIT"
