@@ -12,7 +12,9 @@ handling of your data.
 
 ## Features
 
-- Progress, speed graph (collapsible), remaining time, pause and resume.
+- Progress, speed graph (collapsible), pause and resume.
+- Estimated remaining time based on the average speed of the whole operation,
+  so it does not jump around. It appears after a few seconds of copying.
 - **One window, one queue.** Every `ferry copy` or `ferry move`, from the
   command line, Nautilus or drag and drop, is queued and runs in order.
 - **Drag and drop** more files onto the window: Ferry asks where they go.
@@ -20,11 +22,12 @@ handling of your data.
 - Warns before queueing something that overlaps a folder already in use.
 - Asks about existing items as soon as they are queued, so the queue can then
   run unattended.
-- English and Italian.
+- English, Italian, French, German, Spanish and Portuguese.
 
 ## The queue
 
 The round list button opens the queue. The current operation is position 0.
+Click a row to select it; the highlight follows the operation when you move it.
 Right-click a waiting operation to move it up or down, or to remove it;
 right-click the current one to pause it, skip it or stop everything. An icon
 tells copies from moves.
@@ -96,8 +99,10 @@ working the normal way.
 
 ## Translations
 
-The source strings are English; Italian is included. To add a language copy
-`po/ferry.pot` to `po/<lang>.po`, translate it and run `make install`.
+The source strings are English; Italian, French, German, Spanish and
+Portuguese are included. French, German, Spanish and Portuguese have not been
+reviewed by native speakers yet: corrections are welcome. To add a language
+copy `po/ferry.pot` to `po/<lang>.po`, translate it and run `make install`.
 
 ## Development
 

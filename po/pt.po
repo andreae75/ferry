@@ -1,0 +1,325 @@
+# Portuguese translation of ferry.
+msgid ""
+msgstr ""
+"Project-Id-Version: ferry 0.1.0\n"
+"Language-Team: Portuguese\n"
+"Language: pt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/main.rs:16
+msgid "Usage: ferry <copy|move> [--to FOLDER] FILE..."
+msgstr "Utilização: ferry <copy|move> [--to PASTA] FICHEIRO..."
+
+#: src/main.rs:17
+msgid "If --to is omitted a folder chooser is shown."
+msgstr "Se --to for omitido, é apresentado um seletor de pastas."
+
+#: src/ui.rs:38
+msgid "{s} s"
+msgstr "{s} s"
+
+#: src/ui.rs:40
+msgid "{m} min {s} s"
+msgstr "{m} min {s} s"
+
+#: src/ui.rs:42
+msgid "{h} h {m} min"
+msgstr "{h} h {m} min"
+
+#: src/ui.rs:239
+msgid "Copying “{name}” to “{dest}”"
+msgstr "A copiar «{name}» para «{dest}»"
+
+#: src/ui.rs:240
+msgid "Moving “{name}” to “{dest}”"
+msgstr "A mover «{name}» para «{dest}»"
+
+#: src/ui.rs:248
+msgid "Copy “{name}” to “{dest}”"
+msgstr "Copiar «{name}» para «{dest}»"
+
+#: src/ui.rs:249
+msgid "Move “{name}” to “{dest}”"
+msgstr "Mover «{name}» para «{dest}»"
+
+#: src/ui.rs:317
+msgid "Preparing…"
+msgstr "A preparar…"
+
+#: src/ui.rs:342
+msgid "Drag more files here to add them"
+msgstr "Arraste mais ficheiros para aqui para os adicionar"
+
+#: src/ui.rs:355 src/ui.rs:594 src/ui.rs:1005
+msgid "Pause"
+msgstr "Pausar"
+
+#: src/ui.rs:356 src/ui.rs:1013
+msgid "Stop this one, go to the next"
+msgstr "Parar esta e passar à seguinte"
+
+#: src/ui.rs:357 src/ui.rs:554 src/ui.rs:575 src/ui.rs:1014
+msgid "Stop all"
+msgstr "Parar tudo"
+
+#: src/ui.rs:372
+msgid "Show or hide the graph"
+msgstr "Mostrar ou ocultar o gráfico"
+
+#: src/ui.rs:401
+msgid "Close"
+msgstr "Fechar"
+
+#: src/ui.rs:420
+msgid "Show queue"
+msgstr "Mostrar a fila"
+
+#: src/ui.rs:551 src/ui.rs:572
+msgid "Stop all operations?"
+msgstr "Parar todas as operações?"
+
+#: src/ui.rs:552
+msgid "The current operation and the queued ones are cancelled."
+msgstr "A operação atual e as que estão na fila são canceladas."
+
+#: src/ui.rs:554 src/ui.rs:575
+msgid "Keep running"
+msgstr "Continuar"
+
+#: src/ui.rs:573
+msgid "There are queued operations. Closing the window cancels them all."
+msgstr "Há operações na fila. Fechar a janela cancela-as todas."
+
+#: src/ui.rs:592 src/ui.rs:1005
+msgid "Resume"
+msgstr "Retomar"
+
+#: src/ui.rs:599 src/ui.rs:942
+msgid "Paused"
+msgstr "Em pausa"
+
+#: src/ui.rs:634
+msgid "Copy to which folder?"
+msgstr "Copiar para que pasta?"
+
+#: src/ui.rs:635
+msgid "Move to which folder?"
+msgstr "Mover para que pasta?"
+
+#: src/ui.rs:663
+msgid "“{a}” is already part of this operation."
+msgstr "«{a}» já faz parte desta operação."
+
+#: src/ui.rs:664
+msgid "“{a}” is inside “{b}”, which this operation is already handling."
+msgstr "«{a}» está dentro de «{b}», que esta operação já está a tratar."
+
+#: src/ui.rs:665
+msgid "“{a}” contains “{b}”, which this operation is already handling."
+msgstr "«{a}» contém «{b}», que esta operação já está a tratar."
+
+#: src/ui.rs:666
+msgid ""
+"“{a}” is still being written to “{b}” by this operation: it may be "
+"incomplete."
+msgstr "Esta operação ainda está a escrever «{a}» (em «{b}»): pode estar incompleto."
+
+#: src/ui.rs:667
+msgid "Writing to “{a}” touches “{b}”, which this operation is reading."
+msgstr "Escrever em «{a}» afeta «{b}», que esta operação está a ler."
+
+#: src/ui.rs:668
+msgid "This operation is already writing “{a}”."
+msgstr "Esta operação já está a escrever «{a}»."
+
+#: src/ui.rs:674
+msgid "Running operation: {op}"
+msgstr "Operação em curso: {op}"
+
+#: src/ui.rs:676
+msgid "Waiting operation: {op}"
+msgstr "Operação na fila: {op}"
+
+#: src/ui.rs:678
+msgid ""
+"If you queue it anyway it runs after the others: files may already have been "
+"moved, or you may get conflicts."
+msgstr "Se a adicionar mesmo assim, será executada depois das outras: os ficheiros podem já ter sido movidos ou podem ocorrer conflitos."
+
+#: src/ui.rs:680
+msgid "This folder is already in the queue"
+msgstr "Esta pasta já está na fila"
+
+#: src/ui.rs:683
+msgid "Do not add"
+msgstr "Não adicionar"
+
+#: src/ui.rs:683
+msgid "Queue anyway"
+msgstr "Adicionar mesmo assim"
+
+#: src/ui.rs:770
+msgid "{n} operation in the queue"
+msgid_plural "{n} operations in the queue"
+msgstr[0] "{n} operação na fila"
+msgstr[1] "{n} operações na fila"
+
+#: src/ui.rs:777
+msgid "Next: {op}"
+msgstr "Seguinte: {op}"
+
+#: src/ui.rs:782
+msgid "{n} finished"
+msgid_plural "{n} finished"
+msgstr[0] "{n} concluída"
+msgstr[1] "{n} concluídas"
+
+#: src/ui.rs:786
+msgid "{n} with errors"
+msgid_plural "{n} with errors"
+msgstr[0] "{n} com erros"
+msgstr[1] "{n} com erros"
+
+#: src/ui.rs:816
+msgid "Right-click an operation for its actions"
+msgstr "Clique com o botão direito numa operação para ver as ações"
+
+#: src/ui.rs:826
+msgid "Queue"
+msgstr "Fila"
+
+#: src/ui.rs:873
+msgid "Operation"
+msgstr "Operação"
+
+#: src/ui.rs:873
+msgid "Source"
+msgstr "Origem"
+
+#: src/ui.rs:873
+msgid "Destination"
+msgstr "Destino"
+
+#: src/ui.rs:873
+msgid "Status"
+msgstr "Estado"
+
+#: src/ui.rs:887
+msgid "Copy"
+msgstr "Copiar"
+
+#: src/ui.rs:888
+msgid "Move"
+msgstr "Mover"
+
+#: src/ui.rs:944
+msgid "Running"
+msgstr "Em curso"
+
+#: src/ui.rs:966
+msgid "Waiting"
+msgstr "Na fila"
+
+#: src/ui.rs:1022
+msgid "Move up"
+msgstr "Subir"
+
+#: src/ui.rs:1023
+msgid "Move down"
+msgstr "Descer"
+
+#: src/ui.rs:1024
+msgid "Remove from queue"
+msgstr "Remover da fila"
+
+#: src/ui.rs:1129
+msgid "copy"
+msgstr "cópia"
+
+#: src/ui.rs:1130
+msgid "the destination is inside the source folder"
+msgstr "o destino está dentro da pasta de origem"
+
+#: src/ui.rs:1131
+msgid "a folder with this name already exists"
+msgstr "já existe uma pasta com este nome"
+
+#: src/ui.rs:1132
+msgid "the file changed while it was being copied: the original was kept"
+msgstr "o ficheiro mudou durante a cópia: o original foi mantido"
+
+#: src/ui.rs:1183
+msgid "{a} of {b}"
+msgstr "{a} de {b}"
+
+#: src/ui.rs:1187
+msgid "{a} of {b} files"
+msgstr "{a} de {b} ficheiros"
+
+#: src/ui.rs:1201
+msgid "Estimated: {t} remaining"
+msgstr "Estimativa: faltam {t}"
+
+#: src/ui.rs:1213
+msgid "Folder already exists"
+msgstr "A pasta já existe"
+
+#: src/ui.rs:1214
+msgid ""
+"A folder named “{name}” already exists in the destination. Merging adds the "
+"contents to it and asks before replacing any file."
+msgstr "Já existe uma pasta «{name}» no destino. A união acrescenta o conteúdo e pergunta antes de substituir qualquer ficheiro."
+
+#: src/ui.rs:1218
+msgid "File already exists"
+msgstr "O ficheiro já existe"
+
+#: src/ui.rs:1219
+msgid ""
+"“{name}” already exists in the destination folder. What do you want to do?"
+msgstr "«{name}» já existe na pasta de destino. O que pretende fazer?"
+
+#: src/ui.rs:1223
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/ui.rs:1223
+msgid "Skip"
+msgstr "Ignorar"
+
+#: src/ui.rs:1223
+msgid "Keep both"
+msgstr "Manter ambos"
+
+#: src/ui.rs:1225
+msgid "Merge"
+msgstr "Unir"
+
+#: src/ui.rs:1229
+msgid "Replace"
+msgstr "Substituir"
+
+#: src/ui.rs:1234
+msgid "Apply to all"
+msgstr "Aplicar a todos"
+
+#: src/ui.rs:1259
+msgid "Cancelled"
+msgstr "Cancelado"
+
+#: src/ui.rs:1261
+msgid "Completed"
+msgstr "Concluído"
+
+#: src/ui.rs:1264
+msgid "Completed with {n} error"
+msgid_plural "Completed with {n} errors"
+msgstr[0] "Concluído com {n} erro"
+msgstr[1] "Concluído com {n} erros"
+
+#: src/ui.rs:1310
+msgid "{files} files, {size} in {time} (average {speed}/s)"
+msgstr "{files} ficheiros, {size} em {time} (média {speed}/s)"

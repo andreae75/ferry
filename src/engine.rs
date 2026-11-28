@@ -32,6 +32,9 @@ pub struct Progress {
     pub current: String,
     /// bytes per second
     pub speed: f64,
+    /// Bytes/s over the whole job, for the remaining time; 0 until it means
+    /// something.
+    pub average: f64,
 }
 
 pub enum Msg {
@@ -149,10 +152,32 @@ struct State {
     samples: VecDeque<(Instant, u64)>,
     speed: f64,
     last_report: Instant,
+    /// Bytes really copied and the time it took: skipped or renamed items,
+    /// pauses and open questions are left out of the average.
+    copied: u64,
+    busy: Duration,
+    mark: Instant,
     tx: async_channel::Sender<Msg>,
 }
 
+/// The average is not shown before this much copying.
+const AVERAGE_AFTER: Duration = Duration::from_secs(3);
+
 impl State {
+    /// Adds the time since the last mark to the time spent copying.
+    fn tick(&mut self) {
+        let now = Instant::now();
+        self.busy += now.duration_since(self.mark);
+        self.mark = now;
+    }
+
+    fn average(&self) -> f64 {
+        if self.busy < AVERAGE_AFTER {
+            return 0.0;
+        }
+        self.copied as f64 / self.busy.as_secs_f64()
+    }
+
     fn report(&mut self, force: bool) {
         let now = Instant::now();
         if !force && now.duration_since(self.last_report) < Duration::from_millis(100) {
@@ -176,6 +201,7 @@ impl State {
             }
         }
         let speed = self.speed;
+        let average = self.average();
         let _ = self.tx.send_blocking(Msg::Progress(Progress {
             done: self.done,
             total: self.total,
@@ -183,6 +209,7 @@ impl State {
             files_total: self.files_total,
             current: self.current.clone(),
             speed,
+            average,
         }));
     }
 }
@@ -375,6 +402,7 @@ fn copy_file(
     let out = if opts.replace { part_path(dst) } else { dst.to_path_buf() };
     // Never truncates something that appeared in the meantime.
     let mut w = fs::File::create_new(&out)?;
+    st.mark = Instant::now();
     let result = (|| {
         let mut buf = vec![0u8; 4 * 1024 * 1024];
         let (mut written, mut unsynced) = (0u64, 0u64);
@@ -385,6 +413,7 @@ fn copy_file(
             if ctl.wait_if_paused() {
                 st.samples.clear();
                 st.speed = 0.0;
+                st.mark = Instant::now();
                 if ctl.cancelled() {
                     continue;
                 }
@@ -401,7 +430,11 @@ fn copy_file(
                 unsynced = 0;
             }
             st.done += n as u64;
+            st.copied += n as u64;
+            st.tick();
             intake.pull(ctl, st);
+            // Looking through newly added folders is not copying.
+            st.mark = Instant::now();
             st.report(false);
         }
         w.flush()?;
@@ -422,6 +455,8 @@ fn copy_file(
         if opts.durable {
             sync_parent(dst);
         }
+        // The final flush counts too.
+        st.tick();
         Ok(true)
     })();
     if !matches!(result, Ok(true)) {
@@ -454,6 +489,9 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
         samples: VecDeque::new(),
         speed: 0.0,
         last_report: Instant::now() - Duration::from_secs(1),
+        copied: 0,
+        busy: Duration::ZERO,
+        mark: Instant::now(),
         tx: tx.clone(),
     };
     let mut intake = Intake {

@@ -1,331 +1,334 @@
 # SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR Andrea Endrizzi
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
 # This file is distributed under the same license as the ferry package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: ferry 0.1.0\n"
+"Project-Id-Version: ferry\n"
 "Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-28 08:33+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: FULL NAME\n"
-"Language-Team: \n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/main.rs:13
+#: src/main.rs:16
 msgid "Usage: ferry <copy|move> [--to FOLDER] FILE..."
 msgstr ""
 
-#: src/main.rs:14
+#: src/main.rs:17
 msgid "If --to is omitted a folder chooser is shown."
 msgstr ""
 
-#: src/ui.rs:33
+#: src/ui.rs:38
 msgid "{s} s"
 msgstr ""
 
-#: src/ui.rs:35
+#: src/ui.rs:40
 msgid "{m} min {s} s"
 msgstr ""
 
-#: src/ui.rs:37
+#: src/ui.rs:42
 msgid "{h} h {m} min"
 msgstr ""
 
-#: src/ui.rs:61
-msgid "Copy"
+#: src/ui.rs:239
+msgid "Copying “{name}” to “{dest}”"
 msgstr ""
 
-#: src/ui.rs:62
-msgid "Move"
+#: src/ui.rs:240
+msgid "Moving “{name}” to “{dest}”"
 msgstr ""
 
-#: src/ui.rs:66
+#: src/ui.rs:248
+msgid "Copy “{name}” to “{dest}”"
+msgstr ""
+
+#: src/ui.rs:249
+msgid "Move “{name}” to “{dest}”"
+msgstr ""
+
+#: src/ui.rs:317
 msgid "Preparing…"
 msgstr ""
 
-#: src/ui.rs:97 src/ui.rs:155
-msgid "Pause"
-msgstr ""
-
-#: src/ui.rs:98 src/ui.rs:262
-msgid "Cancel"
-msgstr ""
-
-#: src/ui.rs:99
-msgid "Close"
-msgstr ""
-
-#: src/ui.rs:155
-msgid "Resume"
-msgstr ""
-
-#: src/ui.rs:157
-msgid "Paused"
-msgstr ""
-
-#: src/ui.rs:177
-msgid "Copy to which folder?"
-msgstr ""
-
-#: src/ui.rs:178
-msgid "Move to which folder?"
-msgstr ""
-
-#: src/ui.rs:217
-msgid "copy"
-msgstr ""
-
-#: src/ui.rs:218
-msgid "the destination is inside the source folder"
-msgstr ""
-
-#: src/ui.rs:219
-msgid "a folder with this name already exists"
-msgstr ""
-
-#: src/ui.rs:232
-msgid "{a} of {b}"
-msgstr ""
-
-#: src/ui.rs:236
-msgid "{a} of {b} files"
-msgstr ""
-
-#: src/ui.rs:244
-msgid "{t} remaining"
-msgstr ""
-
-#: src/ui.rs:255
-msgid "File already exists"
-msgstr ""
-
-#: src/ui.rs:257
-msgid ""
-"“{name}” already exists in the destination folder. What do you want to do?"
-msgstr ""
-
-#: src/ui.rs:263
-msgid "Skip"
-msgstr ""
-
-#: src/ui.rs:264
-msgid "Keep both"
-msgstr ""
-
-#: src/ui.rs:265
-msgid "Replace"
-msgstr ""
-
-#: src/ui.rs:270
-msgid "Apply to all"
-msgstr ""
-
-#: src/ui.rs:291
-msgid "Cancelled"
-msgstr ""
-
-#: src/ui.rs:295
-msgid "Completed"
-msgstr ""
-
-#: src/ui.rs:298
-msgid "Completed with {n} error"
-msgid_plural "Completed with {n} errors"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui.rs:306
-msgid "{files} files, {size} in {time} (average {speed}/s)"
-msgstr ""
-
-#: src/ui.rs
-msgid "Show or hide the graph"
-msgstr ""
-
-#: src/ui.rs
+#: src/ui.rs:342
 msgid "Drag more files here to add them"
 msgstr ""
 
-#: src/ui.rs
-msgid "Waiting"
+#: src/ui.rs:355 src/ui.rs:594 src/ui.rs:1005
+msgid "Pause"
 msgstr ""
 
-#: src/ui.rs
-msgid "Remove from queue"
+#: src/ui.rs:356 src/ui.rs:1013
+msgid "Stop this one, go to the next"
 msgstr ""
 
-#: src/ui.rs
-msgid "Stop all operations?"
-msgstr ""
-
-#: src/ui.rs
-msgid "There are queued operations. Closing the window cancels them all."
-msgstr ""
-
-#: src/ui.rs
-msgid "Keep running"
-msgstr ""
-
-#: src/ui.rs
+#: src/ui.rs:357 src/ui.rs:554 src/ui.rs:575 src/ui.rs:1014
 msgid "Stop all"
 msgstr ""
 
-#: src/ui.rs
-msgid "“{a}” is already part of this operation."
+#: src/ui.rs:372
+msgid "Show or hide the graph"
 msgstr ""
 
-#: src/ui.rs
-msgid "“{a}” is inside “{b}”, which this operation is already handling."
+#: src/ui.rs:401
+msgid "Close"
 msgstr ""
 
-#: src/ui.rs
-msgid "“{a}” contains “{b}”, which this operation is already handling."
-msgstr ""
-
-#: src/ui.rs
-msgid "“{a}” is still being written to “{b}” by this operation: it may be incomplete."
-msgstr ""
-
-#: src/ui.rs
-msgid "Writing to “{a}” touches “{b}”, which this operation is reading."
-msgstr ""
-
-#: src/ui.rs
-msgid "This operation is already writing “{a}”."
-msgstr ""
-
-#: src/ui.rs
-msgid "Running operation: {op}"
-msgstr ""
-
-#: src/ui.rs
-msgid "Waiting operation: {op}"
-msgstr ""
-
-#: src/ui.rs
-msgid "If you queue it anyway it runs after the others: files may already have been moved, or you may get conflicts."
-msgstr ""
-
-#: src/ui.rs
-msgid "This folder is already in the queue"
-msgstr ""
-
-#: src/ui.rs
-msgid "Do not add"
-msgstr ""
-
-#: src/ui.rs
-msgid "Queue anyway"
-msgstr ""
-
-#: src/ui.rs
+#: src/ui.rs:420
 msgid "Show queue"
 msgstr ""
 
-#: src/ui.rs
-msgid "Queue"
+#: src/ui.rs:551 src/ui.rs:572
+msgid "Stop all operations?"
 msgstr ""
 
-#: src/ui.rs
-msgid "Next: {op}"
+#: src/ui.rs:552
+msgid "The current operation and the queued ones are cancelled."
 msgstr ""
 
-#: src/ui.rs
-msgid "{n} finished"
-msgid_plural "{n} finished"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui.rs
-msgid "{n} with errors"
-msgid_plural "{n} with errors"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui.rs
-msgid "Operation"
+#: src/ui.rs:554 src/ui.rs:575
+msgid "Keep running"
 msgstr ""
 
-#: src/ui.rs
-msgid "Destination"
+#: src/ui.rs:573
+msgid "There are queued operations. Closing the window cancels them all."
 msgstr ""
 
-#: src/ui.rs
-msgid "Status"
+#: src/ui.rs:592 src/ui.rs:1005
+msgid "Resume"
 msgstr ""
 
-#: src/ui.rs
-msgid "Running"
+#: src/ui.rs:599 src/ui.rs:942
+msgid "Paused"
 msgstr ""
 
-#: src/ui.rs
-msgid "Move up"
+#: src/ui.rs:634
+msgid "Copy to which folder?"
 msgstr ""
 
-#: src/ui.rs
-msgid "Move down"
+#: src/ui.rs:635
+msgid "Move to which folder?"
 msgstr ""
 
-#: src/ui.rs
-msgid "the file changed while it was being copied: the original was kept"
+#: src/ui.rs:663
+msgid "“{a}” is already part of this operation."
 msgstr ""
 
-#: src/ui.rs
+#: src/ui.rs:664
+msgid "“{a}” is inside “{b}”, which this operation is already handling."
+msgstr ""
+
+#: src/ui.rs:665
+msgid "“{a}” contains “{b}”, which this operation is already handling."
+msgstr ""
+
+#: src/ui.rs:666
+msgid ""
+"“{a}” is still being written to “{b}” by this operation: it may be "
+"incomplete."
+msgstr ""
+
+#: src/ui.rs:667
+msgid "Writing to “{a}” touches “{b}”, which this operation is reading."
+msgstr ""
+
+#: src/ui.rs:668
+msgid "This operation is already writing “{a}”."
+msgstr ""
+
+#: src/ui.rs:674
+msgid "Running operation: {op}"
+msgstr ""
+
+#: src/ui.rs:676
+msgid "Waiting operation: {op}"
+msgstr ""
+
+#: src/ui.rs:678
+msgid ""
+"If you queue it anyway it runs after the others: files may already have been "
+"moved, or you may get conflicts."
+msgstr ""
+
+#: src/ui.rs:680
+msgid "This folder is already in the queue"
+msgstr ""
+
+#: src/ui.rs:683
+msgid "Do not add"
+msgstr ""
+
+#: src/ui.rs:683
+msgid "Queue anyway"
+msgstr ""
+
+#: src/ui.rs:770
 msgid "{n} operation in the queue"
 msgid_plural "{n} operations in the queue"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui.rs
-msgid "Right-click a waiting operation to move or remove it"
+#: src/ui.rs:777
+msgid "Next: {op}"
 msgstr ""
 
-#: src/ui.rs
-msgid "Folder already exists"
-msgstr ""
+#: src/ui.rs:782
+msgid "{n} finished"
+msgid_plural "{n} finished"
+msgstr[0] ""
+msgstr[1] ""
 
-#: src/ui.rs
-msgid "A folder named “{name}” already exists in the destination. Merging adds the contents to it and asks before replacing any file."
-msgstr ""
+#: src/ui.rs:786
+msgid "{n} with errors"
+msgid_plural "{n} with errors"
+msgstr[0] ""
+msgstr[1] ""
 
-#: src/ui.rs
-msgid "Merge"
-msgstr ""
-
-#: src/ui.rs
-msgid "Source"
-msgstr ""
-
-#: src/ui.rs
+#: src/ui.rs:816
 msgid "Right-click an operation for its actions"
 msgstr ""
 
-#: src/ui.rs
-msgid "Copying “{name}” to “{dest}”"
+#: src/ui.rs:826
+msgid "Queue"
 msgstr ""
 
-#: src/ui.rs
-msgid "Moving “{name}” to “{dest}”"
+#: src/ui.rs:873
+msgid "Operation"
 msgstr ""
 
-#: src/ui.rs
-msgid "Copy “{name}” to “{dest}”"
+#: src/ui.rs:873
+msgid "Source"
 msgstr ""
 
-#: src/ui.rs
-msgid "Move “{name}” to “{dest}”"
+#: src/ui.rs:873
+msgid "Destination"
 msgstr ""
 
-#: src/ui.rs
-msgid "Stop this one, go to the next"
+#: src/ui.rs:873
+msgid "Status"
 msgstr ""
 
-#: src/ui.rs
-msgid "The current operation and the queued ones are cancelled."
+#: src/ui.rs:887
+msgid "Copy"
+msgstr ""
+
+#: src/ui.rs:888
+msgid "Move"
+msgstr ""
+
+#: src/ui.rs:944
+msgid "Running"
+msgstr ""
+
+#: src/ui.rs:966
+msgid "Waiting"
+msgstr ""
+
+#: src/ui.rs:1022
+msgid "Move up"
+msgstr ""
+
+#: src/ui.rs:1023
+msgid "Move down"
+msgstr ""
+
+#: src/ui.rs:1024
+msgid "Remove from queue"
+msgstr ""
+
+#: src/ui.rs:1129
+msgid "copy"
+msgstr ""
+
+#: src/ui.rs:1130
+msgid "the destination is inside the source folder"
+msgstr ""
+
+#: src/ui.rs:1131
+msgid "a folder with this name already exists"
+msgstr ""
+
+#: src/ui.rs:1132
+msgid "the file changed while it was being copied: the original was kept"
+msgstr ""
+
+#: src/ui.rs:1183
+msgid "{a} of {b}"
+msgstr ""
+
+#: src/ui.rs:1187
+msgid "{a} of {b} files"
+msgstr ""
+
+#: src/ui.rs:1201
+msgid "Estimated: {t} remaining"
+msgstr ""
+
+#: src/ui.rs:1213
+msgid "Folder already exists"
+msgstr ""
+
+#: src/ui.rs:1214
+msgid ""
+"A folder named “{name}” already exists in the destination. Merging adds the "
+"contents to it and asks before replacing any file."
+msgstr ""
+
+#: src/ui.rs:1218
+msgid "File already exists"
+msgstr ""
+
+#: src/ui.rs:1219
+msgid ""
+"“{name}” already exists in the destination folder. What do you want to do?"
+msgstr ""
+
+#: src/ui.rs:1223
+msgid "Cancel"
+msgstr ""
+
+#: src/ui.rs:1223
+msgid "Skip"
+msgstr ""
+
+#: src/ui.rs:1223
+msgid "Keep both"
+msgstr ""
+
+#: src/ui.rs:1225
+msgid "Merge"
+msgstr ""
+
+#: src/ui.rs:1229
+msgid "Replace"
+msgstr ""
+
+#: src/ui.rs:1234
+msgid "Apply to all"
+msgstr ""
+
+#: src/ui.rs:1259
+msgid "Cancelled"
+msgstr ""
+
+#: src/ui.rs:1261
+msgid "Completed"
+msgstr ""
+
+#: src/ui.rs:1264
+msgid "Completed with {n} error"
+msgid_plural "Completed with {n} errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui.rs:1310
+msgid "{files} files, {size} in {time} (average {speed}/s)"
 msgstr ""

@@ -869,10 +869,10 @@ impl Window {
             }
             l
         };
-        let headers = ["#", "Operation", "Source", "Destination", "Status"];
-        for (col, h) in headers.iter().enumerate() {
-            let text = if col == 0 { h.to_string() } else { tr(h) };
-            let head = label(&text, Some("heading"));
+        // Literal calls, so that xgettext finds the strings.
+        let headers = ["#".to_string(), tr("Operation"), tr("Source"), tr("Destination"), tr("Status")];
+        for (col, text) in headers.iter().enumerate() {
+            let head = label(text, Some("heading"));
             pad(head.upcast_ref(), col);
             grid.attach(&head, col as i32, 0, 1, 1);
         }
@@ -1191,13 +1191,17 @@ impl Window {
             self.last_speed.set(pr.speed);
             if pr.speed > 0.0 {
                 self.speed_lbl.set_label(&format!("{}/s", human_bytes(pr.speed)));
-                let left = pr.total.saturating_sub(pr.done) as f64 / pr.speed;
+            } else {
+                self.speed_lbl.set_label("");
+            }
+            // From the average: the current speed jumps too much to predict.
+            if pr.average > 0.0 {
+                let left = pr.total.saturating_sub(pr.done) as f64 / pr.average;
                 self.eta_lbl.set_label(&trf(
-                    "{t} remaining",
+                    "Estimated: {t} remaining",
                     &[("t", human_time(Duration::from_secs_f64(left)))],
                 ));
             } else {
-                self.speed_lbl.set_label("");
                 self.eta_lbl.set_label("");
             }
         }
