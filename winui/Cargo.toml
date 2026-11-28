@@ -6,4 +6,12 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
+ferry-core = { path = "../core" }
+async-channel = "2.5.0"
+rfd = { version = "0.15", default-features = false }
+sys-locale = "0.3"
+windows-reactor = "0.100"
+
+[target.'cfg(windows)'.build-dependencies]
+windows-reactor-setup = "0.100"

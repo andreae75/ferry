@@ -87,6 +87,27 @@ On Ubuntu / Debian:
     cd ferry
     make install            # installs into ~/.local
 
+### Windows (WinUI 3, experimental)
+
+A native front end built with
+[windows-reactor](https://github.com/microsoft/windows-rs/tree/master/crates/libs/reactor),
+which is itself a preview. It shares the copy engine with the GNOME version and
+**has not been tried on real data yet**.
+
+Requirements: Rust 1.95 or later with the MSVC toolchain, and the Visual Studio
+Build Tools with "Desktop development with C++".
+
+    git clone https://github.com/andreae75/ferry
+    cd ferry
+    cargo build -p ferry-winui --release
+    target\release\ferry-winui.exe copy C:\path\to\files
+
+The first build downloads the Windows App Runtime and places it next to the
+program. Not there yet: a single shared window across launches, Explorer menu
+entries, an installer, and a confirmation when closing with queued operations.
+Symbolic links need Developer Mode, and NTFS alternate data streams are not
+copied.
+
 ### Nautilus integration
 
     make install-nautilus
@@ -107,6 +128,9 @@ copy `po/ferry.pot` to `po/<lang>.po`, translate it and run `make install`.
 ## Development
 
     cargo test
+
+The code is split in `core/` (engine, queue, translations; no user interface),
+`src/` (GTK) and `winui/` (Windows).
 
 Ferry was written with the help of [Claude Code](https://claude.com/claude-code).
 It is young software: keep a backup of anything you cannot lose.
