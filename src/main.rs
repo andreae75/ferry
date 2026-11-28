@@ -1,10 +1,8 @@
-mod clash;
-mod engine;
 mod i18n;
 mod ui;
 
 use adw::prelude::*;
-use engine::Mode;
+use ferry_core::engine::Mode;
 use i18n::tr;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};

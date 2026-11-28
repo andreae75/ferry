@@ -1,0 +1,11 @@
+[package]
+name = "ferry-core"
+description = "Copy/move engine and queue of Ferry, independent of the user interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+async-channel = "2.5.0"
+dunce = "1"

@@ -1,5 +1,6 @@
 //! Copy / move engine. Runs on a worker thread and talks to the UI through
 //! an async channel. Supports pause, cancel, conflict decisions and progress.
+use crate::platform;
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::{self, Read, Write};
@@ -357,14 +358,6 @@ fn part_path(dst: &Path) -> PathBuf {
         .expect("an unused name")
 }
 
-/// Waits until the folder entry for `path` is on disk. Some filesystems cannot
-/// sync a folder, so errors are ignored: the file data is synced separately.
-fn sync_parent(path: &Path) {
-    if let Some(d) = path.parent() {
-        let _ = fs::File::open(d).and_then(|d| d.sync_all());
-    }
-}
-
 /// How often a move forces data to disk, so progress stays truthful.
 const SYNC_EVERY: u64 = 64 * 1024 * 1024;
 
@@ -450,17 +443,17 @@ fn copy_file(
             }
         }
         if opts.replace {
-            fs::rename(&out, dst)?;
+            platform::replace(&out, dst)?;
         }
         if opts.durable {
-            sync_parent(dst);
+            platform::sync_parent(dst);
         }
         // The final flush counts too.
         st.tick();
         Ok(true)
     })();
     if !matches!(result, Ok(true)) {
-        let _ = fs::remove_file(&out);
+        let _ = platform::remove_file(&out);
     }
     result
 }
@@ -611,7 +604,7 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
                 continue;
             }
             if job.mode == Mode::Move {
-                sync_parent(&target);
+                platform::sync_parent(&target);
                 dirs_to_clean.push(e.src.clone());
             }
             continue;
@@ -669,19 +662,19 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
             Kind::Link => {
                 let res = fs::read_link(&e.src).and_then(|t| {
                     if !replace {
-                        return std::os::unix::fs::symlink(t, &dst);
+                        return platform::symlink(&t, &dst, &e.src);
                     }
                     let part = part_path(&dst);
-                    std::os::unix::fs::symlink(t, &part)?;
-                    fs::rename(&part, &dst).inspect_err(|_| {
-                        let _ = fs::remove_file(&part);
+                    platform::symlink(&t, &part, &e.src)?;
+                    platform::replace(&part, &dst).inspect_err(|_| {
+                        let _ = platform::remove_file(&part);
                     })
                 });
                 match res {
                     Ok(()) => {
                         if job.mode == Mode::Move {
-                            sync_parent(&dst);
-                            let _ = fs::remove_file(&e.src);
+                            platform::sync_parent(&dst);
+                            let _ = platform::remove_file(&e.src);
                         }
                         copied_files += 1;
                     }
@@ -699,7 +692,7 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
             ) {
                 Ok(true) => {
                     if job.mode == Mode::Move {
-                        if let Err(err) = fs::remove_file(&e.src) {
+                        if let Err(err) = platform::remove_file(&e.src) {
                             intake.errors.push(format!("{}: {err}", e.src.display()));
                         }
                     }
@@ -723,7 +716,7 @@ pub fn run(job: Job, ctl: Arc<Control>, tx: async_channel::Sender<Msg>) {
     // Move: remove source directories that are now empty (deepest first).
     if job.mode == Mode::Move && !cancelled {
         for d in dirs_to_clean.iter().rev() {
-            let _ = fs::remove_dir(d);
+            let _ = platform::remove_dir(d);
         }
     }
 
@@ -859,6 +852,7 @@ mod tests {
         check(root, "old", true);
     }
 
+    #[cfg(unix)]
     #[test]
     fn failed_replace_keeps_old_file() {
         use std::os::unix::fs::PermissionsExt;

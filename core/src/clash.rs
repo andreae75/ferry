@@ -1,5 +1,4 @@
 //! Detects operations that touch the same folders, to warn before queueing.
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// One source and the path it will be written to.
@@ -11,7 +10,17 @@ pub struct Item {
 
 /// Resolve symlinks while the paths still exist (a move removes them later).
 fn real(p: &Path) -> PathBuf {
-    fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    // dunce: no `\\?\` prefix in the paths shown on Windows.
+    dunce::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// What paths are compared by: Windows ignores letter case.
+fn key(p: &Path) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(p.to_string_lossy().to_lowercase())
+    } else {
+        p.to_path_buf()
+    }
 }
 
 pub fn items(sources: &[PathBuf], dest: &Path) -> Vec<Item> {
@@ -44,24 +53,26 @@ pub enum Clash {
 pub fn find(new: &[Item], queued: &[Item]) -> Option<Clash> {
     let overlap = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
     for n in new {
+        let (ns, nt) = (key(&n.src), key(&n.target));
         for q in queued {
+            let (qs, qt) = (key(&q.src), key(&q.target));
             let src = (n.src.clone(), q.src.clone());
-            if n.src == q.src {
+            if ns == qs {
                 return Some(Clash::SameSource(src.0, src.1));
             }
-            if n.src.starts_with(&q.src) {
+            if ns.starts_with(&qs) {
                 return Some(Clash::InsideSource(src.0, src.1));
             }
-            if q.src.starts_with(&n.src) {
+            if qs.starts_with(&ns) {
                 return Some(Clash::ContainsSource(src.0, src.1));
             }
-            if overlap(&n.src, &q.target) {
+            if overlap(&ns, &qt) {
                 return Some(Clash::SourceIsTarget(n.src.clone(), q.target.clone()));
             }
-            if overlap(&n.target, &q.src) {
+            if overlap(&nt, &qs) {
                 return Some(Clash::TargetIsSource(n.target.clone(), q.src.clone()));
             }
-            if n.target == q.target {
+            if nt == qt {
                 return Some(Clash::SameTarget(n.target.clone(), q.target.clone()));
             }
         }

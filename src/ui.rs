@@ -1,6 +1,7 @@
-use crate::clash::{self, Clash, Item};
-use crate::engine::{self, Control, Decision, Job, Mode, Msg, Progress, Queue};
 use crate::i18n::{tr, trf, trn};
+use ferry_core::clash::{self, Clash, Item};
+use ferry_core::engine::{self, Control, Decision, Job, Mode, Msg, Progress, Queue};
+use ferry_core::existing;
 use adw::prelude::*;
 use gtk::glib;
 use std::path::{Path, PathBuf};
@@ -84,20 +85,6 @@ fn on_right_click(widget: &gtk::Widget, open: impl Fn(&gtk::Widget, f64, f64) + 
         }
     });
     widget.add_controller(click);
-}
-
-/// If `dest` already holds an item like `source`: (is a folder, its name).
-/// Mismatched kinds and copies onto itself are left to the engine.
-fn existing(source: &Path, dest: &Path) -> Option<(bool, String)> {
-    let name = source.file_name()?;
-    let target = dest.join(name);
-    let folder = std::fs::symlink_metadata(source).ok()?.is_dir();
-    std::fs::symlink_metadata(&target).ok()?;
-    let itself = matches!(
-        (std::fs::canonicalize(source), std::fs::canonicalize(&target)),
-        (Ok(a), Ok(b)) if a == b
-    );
-    (!itself && folder == target.is_dir()).then(|| (folder, name.to_string_lossy().into_owned()))
 }
 
 /// Highlight of the selected queue row; loaded once per display.

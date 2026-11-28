@@ -1,0 +1,9 @@
+[package]
+name = "ferry-winui"
+description = "Windows (WinUI 3) front end of Ferry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
