@@ -100,6 +100,32 @@ fn existing(source: &Path, dest: &Path) -> Option<(bool, String)> {
     (!itself && folder == target.is_dir()).then(|| (folder, name.to_string_lossy().into_owned()))
 }
 
+/// Highlight of the selected queue row; loaded once per display.
+fn load_css() {
+    thread_local!(static DONE: Cell<bool> = const { Cell::new(false) });
+    if DONE.replace(true) {
+        return;
+    }
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let css = gtk::CssProvider::new();
+    css.load_from_data(
+        ".queue-row.selected { background-color: alpha(@accent_bg_color, 0.25); border-radius: 8px; }",
+    );
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
+
+fn on_left_click(widget: &gtk::Widget, action: impl Fn() + 'static) {
+    let click = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_PRIMARY).build();
+    click.connect_pressed(move |_, _, _, _| action());
+    widget.add_controller(click);
+}
+
 const GRAPH_SECS: f64 = 60.0;
 
 /// Speed graph: (seconds since start, bytes/s) samples.
@@ -260,6 +286,10 @@ pub struct Window {
     menu: RefCell<Option<gtk::Popover>>,
     /// The queue window, while open.
     queue_win: RefCell<Option<(adw::Window, gtk::Grid)>>,
+    /// Row selected in the queue window; it follows the task when it moves.
+    selected: RefCell<Option<Rc<Task>>>,
+    /// Backgrounds of the selectable rows, to highlight the selected one.
+    rows: RefCell<Vec<(Rc<Task>, gtk::Box)>>,
 
     ctl: RefCell<Arc<Control>>,
     running: RefCell<Option<Rc<Task>>>,
@@ -443,6 +473,8 @@ impl Window {
             queue_btn,
             menu: RefCell::new(None),
             queue_win: RefCell::new(None),
+            selected: RefCell::new(None),
+            rows: RefCell::default(),
             ctl: RefCell::new(Control::new()),
             running: RefCell::new(None),
             pending: RefCell::default(),
@@ -770,9 +802,10 @@ impl Window {
             w.present();
             return;
         }
+        load_css();
+        // Spacing is inside the cells, so that a highlighted row has no gaps.
         let grid = gtk::Grid::builder()
-            .column_spacing(18)
-            .row_spacing(8)
+            .row_spacing(2)
             .margin_top(12)
             .margin_bottom(18)
             .margin_start(18)
@@ -801,6 +834,8 @@ impl Window {
         w.connect_close_request(move |_| {
             this.close_menu();
             this.queue_win.borrow_mut().take();
+            this.selected.borrow_mut().take();
+            this.rows.borrow_mut().clear();
             glib::Propagation::Proceed
         });
         *self.queue_win.borrow_mut() = Some((w.clone(), grid));
@@ -819,6 +854,14 @@ impl Window {
         while let Some(child) = grid.first_child() {
             grid.remove(&child);
         }
+        self.rows.borrow_mut().clear();
+        // Same padding for every cell, wider at both ends of a row.
+        let pad = |cell: &gtk::Widget, col: usize| {
+            cell.set_margin_top(6);
+            cell.set_margin_bottom(6);
+            cell.set_margin_start(if col == 0 { 10 } else { 9 });
+            cell.set_margin_end(if col == 4 { 10 } else { 9 });
+        };
         let label = |text: &str, class: Option<&str>| {
             let l = gtk::Label::builder().label(text).xalign(0.0).build();
             if let Some(c) = class {
@@ -829,11 +872,16 @@ impl Window {
         let headers = ["#", "Operation", "Source", "Destination", "Status"];
         for (col, h) in headers.iter().enumerate() {
             let text = if col == 0 { h.to_string() } else { tr(h) };
-            grid.attach(&label(&text, Some("heading")), col as i32, 0, 1, 1);
+            let head = label(&text, Some("heading"));
+            pad(head.upcast_ref(), col);
+            grid.attach(&head, col as i32, 0, 1, 1);
         }
         let mut row = 0;
         let mut add_row = |position: String, marker: Option<&str>, mode: Mode, sources: &[PathBuf], dest: &Path, state: &str| {
             row += 1;
+            // Attached first, so that it is drawn behind the cells.
+            let back = gtk::Box::builder().css_classes(["queue-row"]).build();
+            grid.attach(&back, 0, row, 5, 1);
             // A different icon (and colour) tells copies from moves at a glance.
             let (operation, icon, class) = match mode {
                 Mode::Copy => (tr("Copy"), "edit-copy-symbolic", "accent"),
@@ -879,7 +927,10 @@ impl Window {
                 dest_lbl.upcast(),
                 state_lbl.upcast(),
             ];
-            cells
+            for (col, cell) in cells.iter().enumerate() {
+                pad(cell, col);
+            }
+            (back, cells)
         };
 
         for f in self.finished.borrow().iter() {
@@ -892,16 +943,21 @@ impl Window {
             } else {
                 (tr("Running"), "media-playback-start-symbolic")
             };
-            let cells = add_row("0".into(), Some(icon), t.mode, &t.source_paths(), &t.dest, &state);
+            let (back, cells) =
+                add_row("0".into(), Some(icon), t.mode, &t.source_paths(), &t.dest, &state);
+            self.selectable(t, &back, &cells);
             // Right click on the current one: pause / resume or stop.
-            for cell in cells {
-                let this = self.clone();
-                on_right_click(&cell, move |at, x, y| this.open_current_menu(at, x, y));
+            for cell in cells.into_iter().chain([back.upcast()]) {
+                let (this, t) = (self.clone(), t.clone());
+                on_right_click(&cell, move |at, x, y| {
+                    this.select(&t);
+                    this.open_current_menu(at, x, y);
+                });
             }
         }
         let pending = self.pending.borrow();
         for (i, t) in pending.iter().enumerate() {
-            let cells = add_row(
+            let (back, cells) = add_row(
                 (i + 1).to_string(),
                 Some("media-playback-pause-symbolic"),
                 t.mode,
@@ -910,10 +966,37 @@ impl Window {
                 &tr("Waiting"),
             );
             let (first, last) = (i == 0, i + 1 == pending.len());
+            self.selectable(t, &back, &cells);
             // Right click anywhere on a waiting row.
-            for cell in cells {
+            for cell in cells.into_iter().chain([back.upcast()]) {
                 let (this, t) = (self.clone(), t.clone());
-                on_right_click(&cell, move |at, x, y| this.open_menu(at, x, y, &t, first, last));
+                on_right_click(&cell, move |at, x, y| {
+                    this.select(&t);
+                    this.open_menu(at, x, y, &t, first, last);
+                });
+            }
+        }
+    }
+
+    /// Makes a row selectable with a click, keeping an earlier selection.
+    fn selectable(self: &Rc<Self>, task: &Rc<Task>, back: &gtk::Box, cells: &[gtk::Widget]) {
+        for cell in cells.iter().chain([back.upcast_ref()]) {
+            let (this, task) = (self.clone(), task.clone());
+            on_left_click(cell, move || this.select(&task));
+        }
+        if self.selected.borrow().as_ref().is_some_and(|s| Rc::ptr_eq(s, task)) {
+            back.add_css_class("selected");
+        }
+        self.rows.borrow_mut().push((task.clone(), back.clone()));
+    }
+
+    fn select(&self, task: &Rc<Task>) {
+        *self.selected.borrow_mut() = Some(task.clone());
+        for (t, back) in self.rows.borrow().iter() {
+            if Rc::ptr_eq(t, task) {
+                back.add_css_class("selected");
+            } else {
+                back.remove_css_class("selected");
             }
         }
     }
