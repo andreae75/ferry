@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ferry.Ferry</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Ferry</name>
+  <summary>Copy and move files with a queue</summary>
+  <summary xml:lang="it">Copia e sposta file con una coda</summary>
+  <description>
+    <p>A progress window with speed graph, pause and resume, and a queue you can reorder.</p>
+    <p xml:lang="it">Una finestra con grafico della velocità, pausa e ripresa, e una coda che si può riordinare.</p>
+    <p>The code is written with the help of an artificial intelligence.</p>
+    <p xml:lang="it">Il codice è scritto con l'aiuto di un'intelligenza artificiale.</p>
+  </description>
+  <launchable type="desktop-id">org.ferry.Ferry.desktop</launchable>
+  <developer id="io.github.andreae75">
+    <name>andreae75</name>
+  </developer>
+  <url type="homepage">https://github.com/andreae75/ferry</url>
+  <url type="bugtracker">https://github.com/andreae75/ferry/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.2.0" date="2026-11-28"/>
+  </releases>
+</component>

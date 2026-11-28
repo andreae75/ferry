@@ -87,6 +87,10 @@ On Ubuntu / Debian:
     cd ferry
     make install            # installs into ~/.local
 
+To build a `.deb` package (it ends up in `dist/`; build it on the Debian or Ubuntu release you target):
+
+    ./pacchetto.sh
+
 ### Windows (WinUI 3, experimental)
 
 A native front end built with
