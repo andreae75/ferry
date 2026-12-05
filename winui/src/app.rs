@@ -10,12 +10,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows_reactor::*;
 
-const WIDTH: f64 = 520.0;
-const GRAPH_W: f64 = WIDTH - 48.0;
-const GRAPH_H: f64 = 96.0;
+const WIDTH: f64 = 480.0;
+const MARGIN: f64 = 16.0;
+const GRAPH_W: f64 = WIDTH - 2.0 * MARGIN;
+const GRAPH_H: f64 = 80.0;
 /// Columns of the speed graph. As in the Windows copy dialog the graph runs
 /// along the progress of the operation, not along time.
-const COLUMNS: usize = 118;
+const COLUMNS: usize = 112;
 
 /// The running engine, so that closing the window can still stop it cleanly.
 static ENGINE: Mutex<Option<(Arc<Control>, JoinHandle<()>)>> = Mutex::new(None);
@@ -231,7 +232,21 @@ impl Component for Ferry {
     }
 
     fn view(&self, _input: &Self::Input, ctx: &mut ViewContext<Self>) -> View {
-        ctx.window_visuals(WindowVisuals::new().client_size(WIDTH, 600.0));
+        // As tall as what there is to show; the window only resizes when this
+        // changes, so a size chosen by hand is otherwise left alone.
+        let height = if self.show_queue {
+            600.0
+        } else if !self.questions.is_empty() {
+            440.0
+        } else if self.sched.running.is_none() && self.progress.is_none() {
+            // Idle or finished: title, buttons, summary and any errors.
+            if self.result.as_ref().is_some_and(|r| !r.2.is_empty()) { 320.0 } else { 180.0 }
+        } else if self.hide_details {
+            250.0
+        } else {
+            380.0
+        };
+        ctx.window_visuals(WindowVisuals::new().client_size(WIDTH, height));
 
         let mut parts: Vec<KeyedView> = Vec::new();
         let mut add = |key: &str, view: View| parts.push(KeyedView::new(key.to_string(), view));
@@ -378,7 +393,7 @@ impl Component for Ferry {
             parts.push(KeyedView::new(format!("dialog-{id}"), self.dialog(ctx, *id, question)));
         }
 
-        let body = StackPanel::new().spacing(10.0).margin(Thickness::uniform(24.0)).keyed_children(parts);
+        let body = StackPanel::new().spacing(6.0).margin(Thickness::uniform(MARGIN)).keyed_children(parts);
         let drop = ctx.callback(|data: DroppedData| match data {
             DroppedData::StorageItems(items) => Message::Dropped(
                 items.into_iter().filter(|i| !i.path.is_empty()).map(|i| PathBuf::from(i.path)).collect(),
@@ -698,9 +713,10 @@ impl Ferry {
     }
 
     /// The graph of the Windows copy dialog: a grid, the part already done
-    /// tinted, the speed filled in along it and a line at the current speed.
+    /// tinted, the speed filled in along it and a line at the median speed.
     fn graph_view(&self, fraction: f64, speed: Option<(f64, String)>) -> View {
-        let max = self.graph.iter().copied().fold(1.0_f64, f64::max) * 1.6;
+        // Twice the top speed, so that a steady copy sits half way up.
+        let max = self.graph.iter().copied().fold(1.0_f64, f64::max) * 2.0;
         let height = |v: f64| GRAPH_H - v / max * GRAPH_H;
         let line = |key: String, from: (f64, f64), to: (f64, f64), brush: ThemeBrush, width: f64, opacity: f64| {
             let line: View = Line::new()
@@ -737,14 +753,15 @@ impl Ferry {
             let x = GRAPH_W * f64::from(i) / 10.0;
             lines.push(line(format!("col-{i}"), (x, 0.0), (x, GRAPH_H), ThemeBrush::PrimaryText, 1.0, 0.12));
         }
-        let mut label = String::new();
-        let mut top = 0.0;
-        if let Some((v, text)) = speed {
-            let y = height(v);
-            lines.push(line("now".into(), (0.0, y), (GRAPH_W, y), ThemeBrush::PrimaryText, 1.0, 0.9));
-            label = text;
-            top = (y - 20.0).max(0.0);
-        }
+        // The line marks the median speed so far, which a pause between two
+        // files does not drag to the bottom; the label has the current speed.
+        // Before the first report it sits half way up.
+        let mut seen = self.graph.clone();
+        seen.sort_by(f64::total_cmp);
+        let y = height(seen.get(seen.len() / 2).copied().unwrap_or(max / 2.0));
+        lines.push(line("median".into(), (0.0, y), (GRAPH_W, y), ThemeBrush::PrimaryText, 1.5, 0.9));
+        let label = speed.map_or_else(String::new, |s| s.1);
+        let top = (y - 20.0).max(0.0);
         Border::new()
             .background(Brush::Theme(ThemeBrush::CardBackground))
             .content(Grid::new().width(GRAPH_W).height(GRAPH_H).children((
