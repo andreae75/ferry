@@ -710,7 +710,7 @@ impl Ferry {
                 ],
                 ctx.callback(Message::CurrentMenu),
             );
-            rows.push(KeyedView::new(task.id, self.selectable(ctx, task.id, row).menu(menu)));
+            rows.push(KeyedView::new(task.id, with_menu(self.selectable(ctx, task.id, row), menu)));
         }
         let count = self.sched.pending.len();
         for (i, task) in self.sched.pending.iter().enumerate() {
@@ -737,12 +737,8 @@ impl Ferry {
                 ],
                 ctx.callback(move |label| Message::Menu(id, label)),
             );
-            rows.push(KeyedView::new(id, self.selectable(ctx, id, row).menu(menu)));
+            rows.push(KeyedView::new(id, with_menu(self.selectable(ctx, id, row), menu)));
         }
-        rows.push(KeyedView::new(
-            "tip",
-            wrapped(t.tr("Right-click an operation for its actions"), 12.0),
-        ));
         StackPanel::new().spacing(2.0).keyed_children(rows)
     }
 
@@ -798,6 +794,17 @@ fn row_view(position: &str, operation: String, text: String, current: bool) -> V
                 .text_wrapping(Some(TextWrapping::Wrap))
                 .grid_column(2),
         ))
+}
+
+/// A row with its actions: windows-reactor only takes menus on buttons.
+fn with_menu(row: View, menu: Menu) -> View {
+    Grid::new().columns([GridLength::STAR, GridLength::Auto]).children((
+        row,
+        Button::new()
+            .grid_column(1)
+            .content(SymbolIcon::new().symbol(Some(Symbol::More)))
+            .menu(menu),
+    ))
 }
 
 fn icon_button(icon: Symbol, tip: String, enabled: bool, on_click: Callback<()>) -> View {
