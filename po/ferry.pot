@@ -332,3 +332,31 @@ msgstr[1] ""
 #: src/ui.rs:1310
 msgid "{files} files, {size} in {time} (average {speed}/s)"
 msgstr ""
+
+#: winui/src/app.rs
+msgid "{p}% complete"
+msgstr ""
+
+#: winui/src/app.rs
+msgid "Speed: {s}/s"
+msgstr ""
+
+#: winui/src/app.rs
+msgid "Name"
+msgstr ""
+
+#: winui/src/app.rs
+msgid "Time remaining"
+msgstr ""
+
+#: winui/src/app.rs
+msgid "Items remaining"
+msgstr ""
+
+#: winui/src/app.rs
+msgid "More details"
+msgstr ""
+
+#: winui/src/app.rs
+msgid "Fewer details"
+msgstr ""

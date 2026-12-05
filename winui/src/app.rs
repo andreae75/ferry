@@ -12,10 +12,10 @@ use windows_reactor::*;
 
 const WIDTH: f64 = 520.0;
 const GRAPH_W: f64 = WIDTH - 48.0;
-const GRAPH_H: f64 = 80.0;
-/// Speed samples kept for the graph, one every `SAMPLE`.
-const SAMPLES: usize = 120;
-const SAMPLE: Duration = Duration::from_millis(500);
+const GRAPH_H: f64 = 96.0;
+/// Columns of the speed graph. As in the Windows copy dialog the graph runs
+/// along the progress of the operation, not along time.
+const COLUMNS: usize = 118;
 
 /// The running engine, so that closing the window can still stop it cleanly.
 static ENGINE: Mutex<Option<(Arc<Control>, JoinHandle<()>)>> = Mutex::new(None);
@@ -82,6 +82,7 @@ pub enum Message {
     Next,
     StopAll,
     ToggleQueue,
+    ToggleDetails,
     Select(u64),
     Menu(u64, String),
     CurrentMenu(String),
@@ -113,8 +114,9 @@ struct Ferry {
     ctl: Arc<Control>,
     paused: bool,
     progress: Option<Progress>,
-    graph: VecDeque<f64>,
-    sampled: Instant,
+    /// Speed reached at each column of the graph, up to the current progress.
+    graph: Vec<f64>,
+    hide_details: bool,
     started: Instant,
     /// Title and details of the last operation that ended.
     result: Option<(String, String, String)>,
@@ -139,8 +141,8 @@ impl Component for Ferry {
             ctl: Control::new(),
             paused: false,
             progress: None,
-            graph: VecDeque::new(),
-            sampled: Instant::now(),
+            graph: Vec::new(),
+            hide_details: false,
             started: Instant::now(),
             result: None,
             adding: VecDeque::new(),
@@ -203,6 +205,7 @@ impl Component for Ferry {
             Message::Next => self.ctl.cancel(),
             Message::StopAll => self.stop_all(),
             Message::ToggleQueue => self.show_queue = !self.show_queue,
+            Message::ToggleDetails => self.hide_details = !self.hide_details,
             Message::Select(id) => self.selected = Some(id),
             Message::Menu(id, label) => {
                 self.selected = Some(id);
@@ -228,13 +231,20 @@ impl Component for Ferry {
     }
 
     fn view(&self, _input: &Self::Input, ctx: &mut ViewContext<Self>) -> View {
-        ctx.window_title("Ferry");
         ctx.window_visuals(WindowVisuals::new().client_size(WIDTH, 600.0));
 
         let mut parts: Vec<KeyedView> = Vec::new();
         let mut add = |key: &str, view: View| parts.push(KeyedView::new(key.to_string(), view));
         let t = &self.t;
         let running = self.sched.running.as_ref();
+        let busy = running.is_some();
+        let fraction = self
+            .progress
+            .as_ref()
+            .filter(|p| p.total > 0)
+            .map_or(0.0, |p| (p.done as f64 / p.total as f64).min(1.0));
+        let percent = t.trf("{p}% complete", &[("p", ((fraction * 100.0) as u32).to_string())]);
+        ctx.window_title(if busy { percent.clone() } else { "Ferry".to_string() });
 
         let title = match (running, &self.result) {
             (Some(_), _) if self.paused => t.tr("Paused"),
@@ -242,38 +252,93 @@ impl Component for Ferry {
             (None, Some(r)) => r.0.clone(),
             (None, None) => "Ferry".to_string(),
         };
-        add("title", wrapped(title, 20.0));
+        add("title", one_line(title, 14.0));
 
-        if let Some(p) = &self.progress {
-            add("current", wrapped(p.current.clone(), 13.0));
-            let frac = if p.total > 0 { p.done as f64 / p.total as f64 } else { 0.0 };
+        let (pause_icon, pause_tip) = if self.paused {
+            (Symbol::Play, t.tr("Resume"))
+        } else {
+            (Symbol::Pause, t.tr("Pause"))
+        };
+        let buttons = StackPanel::new()
+            .orientation(Some(Orientation::Horizontal))
+            .spacing(8.0)
+            .grid_column(1)
+            .children((
+                icon_button(pause_icon, pause_tip, busy, ctx.message(Message::Pause)),
+                icon_button(
+                    Symbol::Next,
+                    t.tr("Stop this one, go to the next"),
+                    busy && !self.sched.pending.is_empty(),
+                    ctx.message(Message::Next),
+                ),
+                icon_button(Symbol::Cancel, t.tr("Stop all"), busy, ctx.message(Message::StopAll)),
+                icon_button(Symbol::List, t.tr("Show queue"), true, ctx.message(Message::ToggleQueue)),
+            ));
+        let big = if busy && !self.paused {
+            percent
+        } else if busy {
+            t.tr("Paused")
+        } else {
+            String::new()
+        };
+        add(
+            "header",
+            Grid::new().columns([GridLength::STAR, GridLength::Auto]).children((
+                TextBlock::new()
+                    .text(big)
+                    .font_size(Some(22.0))
+                    .vertical_alignment(VerticalAlignment::Center),
+                buttons,
+            )),
+        );
+
+
+        // While an operation runs the progress area stays, even before its first
+        // report: with many small files queued it would otherwise vanish between
+        // one and the next, and everything below it would jump.
+        if running.is_some() || self.progress.is_some() {
+            let p = self.progress.as_ref();
+            if self.hide_details {
+                add("bar", ProgressBar::new().maximum(1.0).value(fraction).show_paused(self.paused).into());
+            } else {
+                let speed = p
+                    .filter(|p| p.speed > 0.0 && !self.paused)
+                    .map(|p| (p.speed, t.trf("Speed: {s}/s", &[("s", human_bytes(p.speed))])));
+                add("graph", self.graph_view(fraction, speed));
+                add("name", detail_line(t.tr("Name"), p.map_or_else(String::new, |p| p.current.clone())));
+                let left = p.filter(|p| p.average > 0.0 && !self.paused).map_or_else(String::new, |p| {
+                    let secs = p.total.saturating_sub(p.done) as f64 / p.average;
+                    human_time(Duration::from_secs_f64(secs), t)
+                });
+                add("left", detail_line(t.tr("Time remaining"), left));
+                let items = p.map_or_else(String::new, |p| {
+                    format!(
+                        "{} ({})",
+                        p.files_total.saturating_sub(p.files_done),
+                        human_bytes(p.total.saturating_sub(p.done) as f64)
+                    )
+                });
+                add("items", detail_line(t.tr("Items remaining"), items));
+            }
+            let (icon, label) = if self.hide_details {
+                (Symbol::Add, t.tr("More details"))
+            } else {
+                (Symbol::Remove, t.tr("Fewer details"))
+            };
             add(
-                "bar",
-                ProgressBar::new().maximum(1.0).value(frac.min(1.0)).show_paused(self.paused).into(),
+                "details",
+                Button::new()
+                    .on_click(ctx.message(Message::ToggleDetails))
+                    .content(
+                        StackPanel::new()
+                            .orientation(Some(Orientation::Horizontal))
+                            .spacing(8.0)
+                            .children((
+                                SymbolIcon::new().symbol(Some(icon)),
+                                TextBlock::new().text(label),
+                            )),
+                    ),
             );
-            add("graph", self.graph_view());
-            let bytes = t.trf(
-                "{a} of {b}",
-                &[("a", human_bytes(p.done as f64)), ("b", human_bytes(p.total as f64))],
-            );
-            let speed = if p.speed > 0.0 && !self.paused {
-                format!("{}/s", human_bytes(p.speed))
-            } else {
-                String::new()
-            };
-            add("bytes", two_columns(bytes, speed));
-            let left = if p.average > 0.0 && !self.paused {
-                let secs = p.total.saturating_sub(p.done) as f64 / p.average;
-                let time = human_time(Duration::from_secs_f64(secs), t);
-                t.trf("Estimated: {t} remaining", &[("t", time)])
-            } else {
-                String::new()
-            };
-            let files = t.trf(
-                "{a} of {b} files",
-                &[("a", p.files_done.to_string()), ("b", p.files_total.to_string())],
-            );
-            add("eta", two_columns(left, files));
         } else if let Some((_, summary, errors)) = &self.result {
             add("summary", wrapped(summary.clone(), 14.0));
             if !errors.is_empty() {
@@ -288,29 +353,6 @@ impl Component for Ferry {
                 );
             }
         }
-
-        let busy = running.is_some();
-        let (pause_icon, pause_tip) = if self.paused {
-            (Symbol::Play, t.tr("Resume"))
-        } else {
-            (Symbol::Pause, t.tr("Pause"))
-        };
-        let buttons = StackPanel::new()
-            .orientation(Some(Orientation::Horizontal))
-            .spacing(12.0)
-            .horizontal_alignment(HorizontalAlignment::Center)
-            .children((
-                icon_button(pause_icon, pause_tip, busy, ctx.message(Message::Pause)),
-                icon_button(
-                    Symbol::Next,
-                    t.tr("Stop this one, go to the next"),
-                    busy && !self.sched.pending.is_empty(),
-                    ctx.message(Message::Next),
-                ),
-                icon_button(Symbol::Stop, t.tr("Stop all"), busy, ctx.message(Message::StopAll)),
-                icon_button(Symbol::List, t.tr("Show queue"), true, ctx.message(Message::ToggleQueue)),
-            ));
-        add("buttons", buttons);
 
         let queued = self.sched.pending.len() as u32 + u32::from(busy);
         if queued > 0 {
@@ -448,11 +490,14 @@ impl Ferry {
         match msg {
             Msg::Scanning => {}
             Msg::Progress(p) => {
-                if !self.paused && self.sampled.elapsed() >= SAMPLE {
-                    self.sampled = Instant::now();
-                    self.graph.push_back(p.speed);
-                    while self.graph.len() > SAMPLES {
-                        self.graph.pop_front();
+                if !self.paused && p.total > 0 && p.speed > 0.0 {
+                    let column = (p.done as f64 / p.total as f64 * COLUMNS as f64).ceil() as usize;
+                    let column = column.clamp(1, COLUMNS);
+                    // Columns passed since the last report get the same speed.
+                    if column > self.graph.len() {
+                        self.graph.resize(column, p.speed);
+                    } else if let Some(last) = self.graph.last_mut() {
+                        *last = p.speed;
                     }
                 }
                 self.progress = Some(p);
@@ -652,34 +697,65 @@ impl Ferry {
         }
     }
 
-    fn graph_view(&self) -> View {
-        let max = self.graph.iter().copied().fold(1.0_f64, f64::max) * 1.15;
-        let step = GRAPH_W / (SAMPLES - 1) as f64;
-        let points: Vec<(f64, f64)> = self
-            .graph
-            .iter()
-            .enumerate()
-            .map(|(i, v)| (i as f64 * step, GRAPH_H - 2.0 - v / max * (GRAPH_H - 6.0)))
-            .collect();
-        let lines: Vec<KeyedView> = points
-            .windows(2)
-            .enumerate()
-            .map(|(i, w)| {
-                let line: View = Line::new()
-                    .x1(w[0].0)
-                    .y1(w[0].1)
-                    .x2(w[1].0)
-                    .y2(w[1].1)
-                    .stroke(Brush::Theme(ThemeBrush::Accent))
-                    .stroke_thickness(2.0)
-                    .into();
-                KeyedView::new(i as u64, line)
-            })
-            .collect();
+    /// The graph of the Windows copy dialog: a grid, the part already done
+    /// tinted, the speed filled in along it and a line at the current speed.
+    fn graph_view(&self, fraction: f64, speed: Option<(f64, String)>) -> View {
+        let max = self.graph.iter().copied().fold(1.0_f64, f64::max) * 1.6;
+        let height = |v: f64| GRAPH_H - v / max * GRAPH_H;
+        let line = |key: String, from: (f64, f64), to: (f64, f64), brush: ThemeBrush, width: f64, opacity: f64| {
+            let line: View = Line::new()
+                .x1(from.0)
+                .y1(from.1)
+                .x2(to.0)
+                .y2(to.1)
+                .stroke(Brush::Theme(brush))
+                .stroke_thickness(width)
+                .opacity(opacity)
+                .into();
+            KeyedView::new(key, line)
+        };
+        let mut lines: Vec<KeyedView> = Vec::new();
+        // The progress, as one thick line behind everything else.
+        lines.push(line(
+            "done".into(),
+            (0.0, GRAPH_H / 2.0),
+            (fraction * GRAPH_W, GRAPH_H / 2.0),
+            ThemeBrush::Accent,
+            GRAPH_H,
+            0.25,
+        ));
+        let column = GRAPH_W / COLUMNS as f64;
+        for (i, v) in self.graph.iter().enumerate() {
+            let x = (i as f64 + 0.5) * column;
+            lines.push(line(format!("speed-{i}"), (x, GRAPH_H), (x, height(*v)), ThemeBrush::Accent, column, 1.0));
+        }
+        for i in 1..4 {
+            let y = GRAPH_H * f64::from(i) / 4.0;
+            lines.push(line(format!("row-{i}"), (0.0, y), (GRAPH_W, y), ThemeBrush::PrimaryText, 1.0, 0.12));
+        }
+        for i in 1..10 {
+            let x = GRAPH_W * f64::from(i) / 10.0;
+            lines.push(line(format!("col-{i}"), (x, 0.0), (x, GRAPH_H), ThemeBrush::PrimaryText, 1.0, 0.12));
+        }
+        let mut label = String::new();
+        let mut top = 0.0;
+        if let Some((v, text)) = speed {
+            let y = height(v);
+            lines.push(line("now".into(), (0.0, y), (GRAPH_W, y), ThemeBrush::PrimaryText, 1.0, 0.9));
+            label = text;
+            top = (y - 20.0).max(0.0);
+        }
         Border::new()
             .background(Brush::Theme(ThemeBrush::CardBackground))
-            .corner_radius(CornerRadius::uniform(8.0))
-            .content(Canvas::new().width(GRAPH_W).height(GRAPH_H).keyed_children(lines))
+            .content(Grid::new().width(GRAPH_W).height(GRAPH_H).children((
+                Canvas::new().width(GRAPH_W).height(GRAPH_H).keyed_children(lines),
+                TextBlock::new()
+                    .text(label)
+                    .font_size(Some(12.0))
+                    .horizontal_alignment(HorizontalAlignment::Right)
+                    .vertical_alignment(VerticalAlignment::Top)
+                    .margin(Thickness::new(0.0, top, 6.0, 0.0)),
+            )))
     }
 
     /// Position 0 is the current operation, then the waiting ones; finished
@@ -781,11 +857,18 @@ fn wrapped(text: String, size: f64) -> View {
         .into()
 }
 
-fn two_columns(left: String, right: String) -> View {
-    Grid::new().columns([GridLength::STAR, GridLength::Auto]).children((
-        TextBlock::new().text(left),
-        TextBlock::new().text(right).grid_column(1),
-    ))
+/// "Name:  file.txt", on one line.
+fn detail_line(label: String, value: String) -> View {
+    one_line(format!("{label}:  {value}"), 13.0)
+}
+
+/// Text that never takes a second line, so what is below it stays put.
+fn one_line(text: String, size: f64) -> View {
+    TextBlock::new()
+        .text(text)
+        .font_size(Some(size))
+        .text_trimming(TextTrimming::CharacterEllipsis)
+        .into()
 }
 
 fn row_view(position: &str, operation: String, text: String, current: bool) -> View {

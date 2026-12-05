@@ -343,3 +343,31 @@ msgstr "{files} file, {size} in {time} (media {speed}/s)"
 
 #~ msgid "Right-click a waiting operation to move or remove it"
 #~ msgstr "Tasto destro su un'operazione in attesa per spostarla o toglierla"
+
+#: winui/src/app.rs
+msgid "{p}% complete"
+msgstr "{p}% completato"
+
+#: winui/src/app.rs
+msgid "Speed: {s}/s"
+msgstr "Velocità: {s}/s"
+
+#: winui/src/app.rs
+msgid "Name"
+msgstr "Nome"
+
+#: winui/src/app.rs
+msgid "Time remaining"
+msgstr "Tempo rimanente"
+
+#: winui/src/app.rs
+msgid "Items remaining"
+msgstr "Elementi rimanenti"
+
+#: winui/src/app.rs
+msgid "More details"
+msgstr "Più dettagli"
+
+#: winui/src/app.rs
+msgid "Fewer details"
+msgstr "Meno dettagli"
