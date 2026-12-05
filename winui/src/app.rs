@@ -71,6 +71,8 @@ type Event = Arc<Mutex<Option<Msg>>>;
 
 #[derive(Clone)]
 pub enum Message {
+    /// The window exists by now: give it its icon.
+    WindowReady,
     Engine(Event, async_channel::Receiver<Msg>),
     Folder(Mode, Vec<PathBuf>, Option<PathBuf>),
     Dropped(Vec<PathBuf>),
@@ -149,6 +151,10 @@ impl Component for Ferry {
             selected: None,
             last: None,
         };
+        ctx.spawn_background(|_| {
+            std::thread::sleep(Duration::from_millis(250));
+            Message::WindowReady
+        });
         if let Some(p) = input.clone() {
             match p.dest {
                 Some(d) => {
@@ -163,6 +169,7 @@ impl Component for Ferry {
 
     fn update(&mut self, message: Message, ctx: &ComponentContext<Self>) {
         match message {
+            Message::WindowReady => crate::icon::apply(),
             Message::Engine(event, rx) => {
                 match event.lock().unwrap().take() {
                     Some(msg) => {

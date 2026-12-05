@@ -3,6 +3,8 @@
 
 #[cfg(windows)]
 mod app;
+#[cfg(windows)]
+mod icon;
 
 fn main() {
     #[cfg(windows)]
