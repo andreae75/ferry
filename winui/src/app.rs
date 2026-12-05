@@ -344,7 +344,7 @@ impl Component for Ferry {
             _ => Message::Dropped(Vec::new()),
         });
         Border::new()
-            .background(Brush::Solid(Color::transparent()))
+            .background(Brush::Theme(ThemeBrush::SolidBackground))
             .drop_policy(DragDropPolicy::new().storage_items(DragDropAction::new(DragDropOperation::Copy)))
             .on_drop(drop)
             .content(ScrollViewer::new().content(body))
