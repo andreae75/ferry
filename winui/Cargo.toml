@@ -23,5 +23,4 @@ features = [
 ]
 
 [target.'cfg(windows)'.build-dependencies]
-windows-reactor-setup = "0.100"
 winresource = "0.1"

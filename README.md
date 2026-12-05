@@ -107,8 +107,8 @@ Build Tools with "Desktop development with C++".
     cargo build -p ferry-winui --release
     target\release\ferry-winui.exe copy C:\path\to\files
 
-The first build downloads the Windows App Runtime and places it next to the
-program. Not there yet: a single shared window across launches, Explorer menu
+The result is a single `.exe`. It needs the Windows App Runtime 2 on the
+machine, and offers to install it when it is missing. Not there yet: a single shared window across launches, Explorer menu
 entries, an installer, and a confirmation when closing with queued operations.
 Symbolic links need Developer Mode, and NTFS alternate data streams are not
 copied.
