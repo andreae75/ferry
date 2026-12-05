@@ -4,14 +4,14 @@ members = ["core", "winui"]
 default-members = [".", "core"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 authors = ["Andrea Endrizzi"]
 
 [package]
 name = "ferry"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "A native GNOME file copy/move window with queue, pause, speed and conflict handling"
 license = "MIT"

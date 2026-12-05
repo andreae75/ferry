@@ -1,7 +1,7 @@
 # Spanish translation of ferry.
 msgid ""
 msgstr ""
-"Project-Id-Version: ferry 0.1.0\n"
+"Project-Id-Version: ferry 0.2.0\n"
 "Language-Team: Spanish\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
