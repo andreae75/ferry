@@ -5,6 +5,8 @@ what the default file manager dialog lacks: a visible progress window with a
 speed graph, pause and resume, a real queue you can reorder, and careful
 handling of your data.
 
+Part of **Rustbox**, a collection of small Rust programs, together with [Rustabile](https://github.com/andreae75/rustabile) (a music player).
+
 <p align="center">
   <img src="docs/screenshots/main.png" width="520"
        alt="Ferry copying a folder: progress bar, speed graph, remaining time and the pause, skip, stop and queue buttons">
