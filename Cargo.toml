@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "winui"]
+members = ["core", "winui", "macos"]
 # The Windows front end is only built when asked for: `-p ferry-winui`.
 default-members = [".", "core"]
 

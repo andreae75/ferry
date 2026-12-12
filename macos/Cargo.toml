@@ -1,0 +1,19 @@
+[package]
+name = "ferry-macos"
+description = "macOS (AppKit) front end of Ferry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "Ferry"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ferry-core = { path = "../core" }
+async-channel = "2.5.0"
+rustbox = { git = "https://github.com/andreae75/rustbox" }
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"

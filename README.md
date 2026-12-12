@@ -115,6 +115,29 @@ entries, an installer, and a confirmation when closing with queued operations.
 Symbolic links need Developer Mode, and NTFS alternate data streams are not
 copied.
 
+### macOS (AppKit, experimental)
+
+A native Mac window (AppKit, through the `objc2` crates) on the same copy
+engine, with the common Mac parts from
+[rustbox](https://github.com/andreae75/rustbox). Like the Windows one it has had
+**only brief testing**.
+
+Requirements: Rust and the Xcode Command Line Tools, plus `jq` to build the app.
+
+    git clone https://github.com/andreae75/ferry
+    cd ferry
+    git switch macos
+    macos/crea-app.sh       # builds Ferry.app into ~/Applications/Rustbox
+
+Drop files and folders on the window or on the Dock icon, or use File ▸ Copy… /
+Move…: Ferry asks where they go. Questions (existing items, overlaps) are native
+alerts. From a terminal:
+
+    ~/Applications/Rustbox/Ferry.app/Contents/MacOS/Ferry copy --to ~/Backup ~/Documents/file.txt
+
+The language follows the Mac; `FERRY_LANG=it` forces one. Not there yet: Finder
+menu entries and Finder-style tags and extended attributes are not copied.
+
 ### Nautilus integration
 
     make install-nautilus
