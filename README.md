@@ -110,7 +110,9 @@ Build Tools with "Desktop development with C++".
     target\release\ferry-winui.exe copy C:\path\to\files
 
 The result is a single `.exe`. It needs the Windows App Runtime 2 on the
-machine, and offers to install it when it is missing. Not there yet: a single shared window across launches, Explorer menu
+machine, and offers to install it when it is missing. Files dragged from
+Explorer are accepted even when Ferry runs as administrator (always the case
+with UAC turned off), where WinUI apps normally receive no drops. Not there yet: a single shared window across launches, Explorer menu
 entries, an installer, and a confirmation when closing with queued operations.
 Symbolic links need Developer Mode, and NTFS alternate data streams are not
 copied.
