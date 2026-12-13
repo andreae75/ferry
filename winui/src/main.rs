@@ -4,6 +4,8 @@
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]
+mod drop;
+#[cfg(windows)]
 mod icon;
 
 fn main() {

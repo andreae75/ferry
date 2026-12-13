@@ -72,11 +72,13 @@ type Event = Arc<Mutex<Option<Msg>>>;
 
 #[derive(Clone)]
 pub enum Message {
-    /// The window exists by now: give it its icon.
+    /// The window exists by now: give it its icon and let it take dropped files.
     WindowReady,
     Engine(Event, async_channel::Receiver<Msg>),
     Folder(Mode, Vec<PathBuf>, Option<PathBuf>),
     Dropped(Vec<PathBuf>),
+    /// Files from the shell drop, which `drop` reads when the window is elevated.
+    ShellDrop(Vec<PathBuf>, async_channel::Receiver<Vec<PathBuf>>),
     Answer(u64, Choice),
     ApplyAll(bool),
     Pause,
@@ -158,6 +160,7 @@ impl Component for Ferry {
             std::thread::sleep(Duration::from_millis(250));
             Message::WindowReady
         });
+        shell_drops(ctx, crate::drop::listen());
         if let Some(p) = input.clone() {
             match p.dest {
                 Some(d) => {
@@ -172,7 +175,14 @@ impl Component for Ferry {
 
     fn update(&mut self, message: Message, ctx: &ComponentContext<Self>) {
         match message {
-            Message::WindowReady => crate::icon::apply(),
+            Message::WindowReady => {
+                crate::icon::apply();
+                crate::drop::accept();
+            }
+            Message::ShellDrop(sources, rx) => {
+                shell_drops(ctx, rx);
+                self.update(Message::Dropped(sources), ctx);
+            }
             Message::Engine(event, rx) => {
                 match event.lock().unwrap().take() {
                     Some(msg) => {
@@ -863,6 +873,14 @@ fn listen(ctx: &ComponentContext<Ferry>, rx: async_channel::Receiver<Msg>) {
     ctx.spawn_background(move |_| {
         let msg = rx.recv_blocking().ok();
         Message::Engine(Arc::new(Mutex::new(msg)), rx)
+    });
+}
+
+/// Waits for the next shell drop without blocking the window.
+fn shell_drops(ctx: &ComponentContext<Ferry>, rx: async_channel::Receiver<Vec<PathBuf>>) {
+    ctx.spawn_background(move |_| match rx.recv_blocking() {
+        Ok(sources) => Message::ShellDrop(sources, rx),
+        Err(_) => Message::Dropped(Vec::new()),
     });
 }
 
